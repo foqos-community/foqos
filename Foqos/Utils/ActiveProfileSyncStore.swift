@@ -110,7 +110,13 @@ enum ActiveProfileSyncStore {
   )
     -> ScheduleSyncRecord
   {
-    let currentProfileID = previous?.current(at: now, after: nil)?.entry.profileId
+    let sameTimeZone = previous?.timeZoneIdentifier == timeZone.identifier
+    let previousOccurrences =
+      sameTimeZone ? previous?.occurrences(around: now, after: nil) ?? [] : []
+    let currentProfileID = ScheduleSyncRecord.current(in: previousOccurrences, at: now)?.entry
+      .profileId
+    let consumedOrder =
+      sameTimeZone ? previous?.consumedOrder(at: now, from: previousOccurrences) : nil
     let entries = profiles.compactMap { profile -> ScheduleSyncRecord.Entry? in
       guard profile.enableMacSync == true, let schedule = profile.schedule, schedule.isActive else {
         return nil
@@ -140,7 +146,8 @@ enum ActiveProfileSyncStore {
         startMinute: schedule.startMinute, endHour: schedule.endHour, endMinute: schedule.endMinute,
         eligibleAfter: threshold)
     }.sorted { $0.profileId.uuidString < $1.profileId.uuidString }
-    return ScheduleSyncRecord(timeZoneIdentifier: timeZone.identifier, entries: entries)
+    return ScheduleSyncRecord(
+      timeZoneIdentifier: timeZone.identifier, entries: entries, consumedOrder: consumedOrder)
   }
 
   private struct ScheduleVersionHeader: Decodable {

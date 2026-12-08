@@ -29,25 +29,41 @@ struct ScheduleSyncRecord: Codable, Equatable {
     }
   }
 
+  struct OrderKey: Codable, Equatable, Comparable {
+    let start: Date
+    let profileId: UUID
+
+    static func < (lhs: OrderKey, rhs: OrderKey) -> Bool {
+      if lhs.start != rhs.start { return lhs.start < rhs.start }
+      return lhs.profileId.uuidString > rhs.profileId.uuidString
+    }
+  }
+
   struct Occurrence: Equatable {
     let entry: Entry
     let start: Date
     let end: Date
+
+    var order: OrderKey { OrderKey(start: start, profileId: entry.profileId) }
   }
 
   let version: Int
   let timeZoneIdentifier: String
   let entries: [Entry]
+  let consumedOrder: OrderKey?
   private(set) var invalidEntryCount: Int = 0
 
-  init(timeZoneIdentifier: String, entries: [Entry]) {
+  init(timeZoneIdentifier: String, entries: [Entry], consumedOrder: OrderKey? = nil) {
     self.version = Self.currentVersion
     self.timeZoneIdentifier = timeZoneIdentifier
+    self.consumedOrder = consumedOrder
     self.entries = entries.filter(\.isValid)
     self.invalidEntryCount = entries.count - self.entries.count
   }
 
-  private enum CodingKeys: String, CodingKey { case version, timeZoneIdentifier, entries }
+  private enum CodingKeys: String, CodingKey {
+    case version, timeZoneIdentifier, entries, consumedOrder
+  }
   private struct LossyEntry: Decodable {
     let value: Entry?
     init(from decoder: Decoder) throws { value = try? Entry(from: decoder) }
@@ -61,9 +77,28 @@ struct ScheduleSyncRecord: Codable, Equatable {
         forKey: .version, in: container, debugDescription: "Unsupported schedule version")
     }
     timeZoneIdentifier = try container.decode(String.self, forKey: .timeZoneIdentifier)
+    consumedOrder = try container.decodeIfPresent(OrderKey.self, forKey: .consumedOrder)
     let decoded = try container.decode([LossyEntry].self, forKey: .entries)
     entries = decoded.compactMap(\.value).filter(\.isValid)
     invalidEntryCount = decoded.count - entries.count
+  }
+
+  func applicableOrder(at now: Date) -> OrderKey? {
+    guard let order = consumedOrder, order.start <= now,
+      let zone = TimeZone(identifier: timeZoneIdentifier)
+    else { return nil }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone
+    let today = calendar.startOfDay(for: now)
+    guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today),
+      order.start >= yesterday
+    else { return nil }
+    return order
+  }
+
+  func consumedOrder(at now: Date, from occurrences: [Occurrence]) -> OrderKey? {
+    let latest = occurrences.filter { $0.start <= now }.map(\.order).max()
+    return [applicableOrder(at: now), latest].compactMap { $0 }.max()
   }
 
   func occurrences(around now: Date, after cutoff: Date?) -> [Occurrence] {
@@ -71,6 +106,7 @@ struct ScheduleSyncRecord: Codable, Equatable {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone
     let today = calendar.startOfDay(for: now)
+    let floor = applicableOrder(at: now)
     return entries.flatMap { entry in
       (-1...8).compactMap { offset -> Occurrence? in
         guard let day = calendar.date(byAdding: .day, value: offset, to: today),
@@ -82,16 +118,15 @@ struct ScheduleSyncRecord: Codable, Equatable {
           start > (cutoff ?? .distantPast),
           let end = entry.endDate(for: start, calendar: calendar)
         else { return nil }
-        return Occurrence(entry: entry, start: start, end: end)
+        let occurrence = Occurrence(entry: entry, start: start, end: end)
+        guard floor.map({ occurrence.order >= $0 }) ?? true else { return nil }
+        return occurrence
       }
     }
   }
 
   static func current(in occurrences: [Occurrence], at now: Date) -> Occurrence? {
-    let latest = occurrences.filter { $0.start <= now }.max {
-      if $0.start != $1.start { return $0.start < $1.start }
-      return $0.entry.profileId.uuidString > $1.entry.profileId.uuidString
-    }
+    let latest = occurrences.filter { $0.start <= now }.max { $0.order < $1.order }
     guard let latest, now < latest.end else { return nil }
     return latest
   }

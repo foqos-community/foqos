@@ -201,6 +201,60 @@ final class ScheduledSessionDeadlineTests: XCTestCase {
     XCTAssertNotEqual(zoneChange.entries.first?.eligibleAfter, renamed.entries.first?.eligibleAfter)
   }
 
+  func testConsumedOrderPreventsOlderOccurrenceReturningAfterPhoneEdits() throws {
+    let start = date(hour: 9)
+    let early = BlockedProfiles(
+      name: "A", blockingStrategyId: ManualBlockingStrategy.id, enableMacSync: true)
+    early.createdAt = start.addingTimeInterval(-7200)
+    early.schedule = BlockedProfileSchedule(
+      days: [.saturday], startHour: 9, startMinute: 0,
+      endHour: 17, endMinute: 0, updatedAt: start.addingTimeInterval(-7200))
+    let replacement = BlockedProfiles(
+      name: "B", blockingStrategyId: ManualBlockingStrategy.id, enableMacSync: true)
+    replacement.createdAt = early.createdAt
+    replacement.schedule = BlockedProfileSchedule(
+      days: [.saturday], startHour: 10, startMinute: 0,
+      endHour: 11, endMinute: 0, updatedAt: early.createdAt)
+    let a = BlockedProfiles.getSnapshot(for: early)
+    var b = BlockedProfiles.getSnapshot(for: replacement)
+    let original = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [a, b], timeZone: .current, at: start)
+    let now = date(hour: 11, minute: 30)
+    XCTAssertNil(original.current(at: now, after: nil))
+    b.name = "Renamed"
+    b.schedule?.updatedAt = now
+    b.schedule?.registeredAt = now
+    let rename = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [a, b], timeZone: .current, previous: original, at: now)
+    let deletion = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [a], timeZone: .current, previous: original, at: now)
+    b.schedule?.startHour = 12
+    b.schedule?.endHour = 13
+    let timeEdit = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [a, b], timeZone: .current, previous: original, at: now)
+    XCTAssertEqual(
+      timeEdit.current(at: date(hour: 12, minute: 30), after: nil)?.entry.profileId, replacement.id)
+    let later = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [a, b], timeZone: .current, previous: timeEdit, at: date(hour: 12, minute: 30))
+    XCTAssertEqual(later.consumedOrder?.start, date(hour: 12))
+    for feed in [rename, deletion, timeEdit] {
+      let restored = try JSONDecoder().decode(
+        ScheduleSyncRecord.self, from: JSONEncoder().encode(feed))
+      XCTAssertEqual(restored.consumedOrder?.profileId, replacement.id)
+      XCTAssertNil(restored.current(at: now, after: nil))
+      let republished = ActiveProfileSyncStore.scheduleRecord(
+        profiles: [a], timeZone: .current, previous: restored, at: now)
+      XCTAssertEqual(republished.consumedOrder, restored.consumedOrder)
+      XCTAssertNil(republished.current(at: now, after: nil))
+    }
+    let changedZone = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [a], timeZone: TimeZone(identifier: "Pacific/Kiritimati")!, previous: original,
+      at: now)
+    if changedZone.timeZoneIdentifier != original.timeZoneIdentifier {
+      XCTAssertNil(changedZone.consumedOrder)
+    }
+  }
+
   func testNewerScheduleVersionIsPreservedAndMalformedCurrentCanRecover() throws {
     let newer = Data("{\"version\":999,\"entries\":\"unreadable\"}".utf8)
     let now = Date(timeIntervalSince1970: 100)

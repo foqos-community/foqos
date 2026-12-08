@@ -88,6 +88,58 @@ final class ScheduleSyncTests: XCTestCase {
     XCTAssertNil(schedules([]).current(at: date(3, 10), after: nil))
   }
 
+  func testConsumedOrderSurvivesRoundTripWithoutRestoringEarlierOrEqualStarts() throws {
+    let winner = ScheduleSyncRecord.OrderKey(start: date(3, 10), profileId: UUID(uuidString: a)!)
+    let older = entry(b, 9, 17)
+    let equalLoser = entry(b, 10, 17)
+    let retainedWinner = entry(a, 10, 11)
+    for remaining in [[older], [equalLoser], [older, equalLoser]] {
+      let feed = ScheduleSyncRecord(
+        timeZoneIdentifier: calendar.timeZone.identifier,
+        entries: remaining, consumedOrder: winner)
+      let decoded = try JSONDecoder().decode(
+        ScheduleSyncRecord.self, from: JSONEncoder().encode(feed))
+      XCTAssertNil(
+        MacBlockingPolicy.resolve(record: nil, schedules: decoded, at: date(3, 11, 30)).record)
+    }
+    let activeWinner = ScheduleSyncRecord(
+      timeZoneIdentifier: calendar.timeZone.identifier,
+      entries: [older, retainedWinner], consumedOrder: winner)
+    XCTAssertEqual(
+      activeWinner.current(at: date(3, 10, 30), after: nil)?.entry.profileId, UUID(uuidString: a))
+    let later = ScheduleSyncRecord(
+      timeZoneIdentifier: calendar.timeZone.identifier,
+      entries: [older, entry(b, 12, 14)], consumedOrder: winner)
+    XCTAssertEqual(
+      later.current(at: date(3, 12, 30), after: nil)?.entry.profileId, UUID(uuidString: b))
+    XCTAssertFalse(
+      MacBlockingPolicy.resolve(
+        record: phone(.inactive, stopped: date(3, 12, 15)),
+        schedules: later, at: date(3, 12, 30)
+      ).isMacScheduleActive)
+  }
+
+  func testFutureAndStaleConsumedOrderCannotSuppressCurrentStart() {
+    let future = ScheduleSyncRecord.OrderKey(start: date(3, 12), profileId: UUID(uuidString: a)!)
+    let old = ScheduleSyncRecord.OrderKey(start: date(1, 9), profileId: UUID(uuidString: a)!)
+    for floor in [future, old] {
+      let feed = ScheduleSyncRecord(
+        timeZoneIdentifier: calendar.timeZone.identifier,
+        entries: [entry(b, 9, 17)], consumedOrder: floor)
+      XCTAssertEqual(
+        feed.current(at: date(3, 10), after: nil)?.entry.profileId, UUID(uuidString: b))
+    }
+  }
+
+  func testConsumedOrderHorizonUsesCalendarAcrossDST() {
+    let fall = ScheduleSyncRecord.OrderKey(start: date(1, 22), profileId: UUID(uuidString: a)!)
+    let feed = ScheduleSyncRecord(
+      timeZoneIdentifier: calendar.timeZone.identifier,
+      entries: [entry(b, 22, 23, days: [7])], consumedOrder: fall)
+    XCTAssertEqual(feed.applicableOrder(at: date(2, 21)), fall)
+    XCTAssertNil(feed.applicableOrder(at: date(3, 0)))
+  }
+
   func testDaylightSavingAndPhoneTimeZone() {
     let gap = schedules([entry(a, 2, 5, days: [1], minute: 30)])
     XCTAssertEqual(gap.current(at: date(9, 4, month: 3), after: nil)?.start, date(9, 3, month: 3))
@@ -149,9 +201,9 @@ final class ScheduleSyncTests: XCTestCase {
       MacBlockingPolicy.resolve(record: activePhone, schedules: decoded, at: date(3, 10)).record,
       activePhone)
     object.removeValue(forKey: "version")
-    XCTAssertNoThrow(
-      try JSONDecoder().decode(
-        ScheduleSyncRecord.self, from: JSONSerialization.data(withJSONObject: object)))
+    let legacy = try JSONDecoder().decode(
+      ScheduleSyncRecord.self, from: JSONSerialization.data(withJSONObject: object))
+    XCTAssertNil(legacy.consumedOrder)
   }
 
   func testScheduledExpiryAndOldPayloads() throws {
