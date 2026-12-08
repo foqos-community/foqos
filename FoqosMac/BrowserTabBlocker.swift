@@ -149,6 +149,7 @@ final class BrowserTabBlocker: ObservableObject {
       ($0.id, DispatchQueue(label: "foqos.browser.\($0.id)"))
     })
   private let consentQueue = DispatchQueue(label: "foqos.browser.consent")
+  private var statusRequests: [String: UUID] = [:]
   private var scanning: Set<String> = []
   private var timer: Timer?
 
@@ -189,33 +190,29 @@ final class BrowserTabBlocker: ObservableObject {
   }
 
   func refresh() {
-    installed = SupportedBrowser.all.filter {
-      isInstalled($0.id)
-    }
+    installed = SupportedBrowser.all.filter { isInstalled($0.id) }
     for browser in installed where access[browser.id] != .checking {
+      let receive = statusHandler(for: browser)
       guard
         let app = running(browser.id),
         let queue = workers[browser.id]
       else {
-        access[browser.id] = .notRunning
+        receive(.notRunning)
         continue
       }
       let pid = app.processIdentifier
       let permission = permission
-      queue.async { [weak self] in
+      queue.async {
         let result = permission(pid, false)
-        Task { @MainActor [weak self] in
-          guard let self, self.access[browser.id] != .checking, !self.scanning.contains(browser.id)
-          else { return }
-          self.access[browser.id] = result
-        }
+        Task { @MainActor in receive(result) }
       }
     }
   }
 
   func requestAccess(_ browser: SupportedBrowser) {
     guard access[browser.id] != .checking else { return }
-    access[browser.id] = .checking
+    let receive = statusHandler(for: browser)
+    receive(.checking)
     Task { [self] in
       do {
         let app: BrowserProcess
@@ -229,19 +226,17 @@ final class BrowserTabBlocker: ObservableObject {
           app = BrowserProcess(
             processIdentifier: launched.processIdentifier, launchDate: launched.launchDate)
         } else {
-          access[browser.id] = .notRunning
+          receive(.notRunning)
           return
         }
         let pid = app.processIdentifier
         let permission = permission
-        consentQueue.async { [weak self] in
+        consentQueue.async {
           let result = permission(pid, true)
-          Task { @MainActor [weak self] in
-            self?.access[browser.id] = result
-          }
+          Task { @MainActor in receive(result) }
         }
       } catch {
-        access[browser.id] = .failed(Int32(clamping: (error as NSError).code))
+        receive(.failed(Int32(clamping: (error as NSError).code)))
       }
     }
   }
@@ -254,21 +249,31 @@ final class BrowserTabBlocker: ObservableObject {
     }
   }
 
+  private func statusHandler(for browser: SupportedBrowser) -> @MainActor (BrowserAccess) -> Void {
+    let request = UUID()
+    statusRequests[browser.id] = request
+    return { [weak self] result in
+      guard let self, self.statusRequests[browser.id] == request else { return }
+      self.access[browser.id] = result
+    }
+  }
+
   private func scan() {
     guard policy.isEnabled else { return }
     for browser in SupportedBrowser.all
     where !scanning.contains(browser.id) && access[browser.id] != .checking {
+      let receive = statusHandler(for: browser)
       guard
         let app = running(browser.id),
         let queue = workers[browser.id]
       else {
         if let current = access[browser.id], current != .notRunning {
-          access[browser.id] = .notRunning
+          receive(.notRunning)
         }
         continue
       }
       guard let page = Bundle.main.url(forResource: "Blocked", withExtension: "html") else {
-        access[browser.id] = .failed(-43)
+        receive(.failed(-43))
         continue
       }
       scanning.insert(browser.id)
@@ -297,9 +302,8 @@ final class BrowserTabBlocker: ObservableObject {
         }
         let finalResult = result
         Task { @MainActor [weak self] in
-          guard let self else { return }
-          self.scanning.remove(browser.id)
-          if self.access[browser.id] != .checking { self.access[browser.id] = finalResult }
+          self?.scanning.remove(browser.id)
+          receive(finalResult)
         }
       }
     }
