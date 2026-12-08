@@ -111,12 +111,25 @@ enum ActiveProfileSyncStore {
     -> ScheduleSyncRecord
   {
     let sameTimeZone = previous?.timeZoneIdentifier == timeZone.identifier
-    let previousOccurrences =
-      sameTimeZone ? previous?.occurrences(around: now, after: nil) ?? [] : []
+    let previousOccurrences = previous?.occurrences(around: now, after: nil) ?? []
     let currentProfileID = ScheduleSyncRecord.current(in: previousOccurrences, at: now)?.entry
       .profileId
-    let consumedOrder =
-      sameTimeZone ? previous?.consumedOrder(at: now, from: previousOccurrences) : nil
+    var consumedOrder = previous?.consumedOrder(at: now, from: previousOccurrences)
+    if !sameTimeZone, let order = consumedOrder,
+      let oldZone = previous.flatMap({ TimeZone(identifier: $0.timeZoneIdentifier) })
+    {
+      var oldCalendar = Calendar(identifier: .gregorian)
+      oldCalendar.timeZone = oldZone
+      var newCalendar = Calendar(identifier: .gregorian)
+      newCalendar.timeZone = timeZone
+      let components = oldCalendar.dateComponents(
+        [.year, .month, .day, .hour, .minute, .second], from: order.start)
+      if let shifted = newCalendar.date(from: components) {
+        // A shifted start still in the future has not happened in the new zone.
+        consumedOrder = .init(
+          start: max(order.start, min(shifted, now)), profileId: order.profileId)
+      }
+    }
     let entries = profiles.compactMap { profile -> ScheduleSyncRecord.Entry? in
       guard profile.enableMacSync == true, let schedule = profile.schedule, schedule.isActive else {
         return nil

@@ -68,6 +68,9 @@ struct foqosApp: App {
           FoqosShortcutsProvider.updateAppShortcutParameters()
           ActiveProfileSyncStore.publishSchedules()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+          ActiveProfileSyncStore.publishSchedules()
+        }
         .onOpenURL { url in
           handleUniversalLink(url)
         }

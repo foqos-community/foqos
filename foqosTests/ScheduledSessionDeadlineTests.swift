@@ -247,12 +247,55 @@ final class ScheduledSessionDeadlineTests: XCTestCase {
       XCTAssertEqual(republished.consumedOrder, restored.consumedOrder)
       XCTAssertNil(republished.current(at: now, after: nil))
     }
-    let changedZone = ActiveProfileSyncStore.scheduleRecord(
-      profiles: [a], timeZone: TimeZone(identifier: "Pacific/Kiritimati")!, previous: original,
-      at: now)
-    if changedZone.timeZoneIdentifier != original.timeZoneIdentifier {
-      XCTAssertNil(changedZone.consumedOrder)
+  }
+
+  func testZoneChangesPreserveConsumedOrderWithoutBlockingFutureStarts() throws {
+    let edmonton = TimeZone(identifier: "America/Edmonton")!
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = edmonton
+    let now = try XCTUnwrap(
+      calendar.date(from: DateComponents(year: 2025, month: 1, day: 4, hour: 11, minute: 30)))
+    let old = now.addingTimeInterval(-86400 * 10)
+    let a = BlockedProfiles(
+      name: "A", blockingStrategyId: ManualBlockingStrategy.id, enableMacSync: true)
+    a.createdAt = old
+    a.schedule = BlockedProfileSchedule(
+      days: [.saturday, .sunday], startHour: 9, startMinute: 0,
+      endHour: 17, endMinute: 0, updatedAt: old)
+    let b = BlockedProfiles(
+      name: "B", blockingStrategyId: ManualBlockingStrategy.id, enableMacSync: true)
+    b.createdAt = old
+    b.schedule = BlockedProfileSchedule(
+      days: [.saturday], startHour: 10, startMinute: 0,
+      endHour: 11, endMinute: 0, updatedAt: old)
+    let aSnapshot = BlockedProfiles.getSnapshot(for: a)
+    let bSnapshot = BlockedProfiles.getSnapshot(for: b)
+    let original = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [aSnapshot, bSnapshot], timeZone: edmonton, at: now)
+    for name in ["America/Denver", "America/Vancouver", "America/Winnipeg"] {
+      let zone = try XCTUnwrap(TimeZone(identifier: name))
+      let updated = ActiveProfileSyncStore.scheduleRecord(
+        profiles: [aSnapshot], timeZone: zone, previous: original, at: now)
+      let decoded = try JSONDecoder().decode(
+        ScheduleSyncRecord.self, from: JSONEncoder().encode(updated))
+      XCTAssertEqual(decoded.consumedOrder?.profileId, b.id, name)
+      XCTAssertNil(decoded.current(at: now, after: nil), name)
+      var local = Calendar(identifier: .gregorian)
+      local.timeZone = zone
+      let tomorrow = try XCTUnwrap(
+        local.date(from: DateComponents(year: 2025, month: 1, day: 5, hour: 9, minute: 30)))
+      XCTAssertEqual(decoded.current(at: tomorrow, after: nil)?.entry.profileId, a.id, name)
     }
+
+    // A westward shift can put B's old wall start in the future. New starts after
+    // publication remain eligible, and a clock rollback ignores a future marker.
+    let west = try XCTUnwrap(TimeZone(identifier: "Pacific/Honolulu"))
+    let changed = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [aSnapshot], timeZone: west, previous: original, at: now)
+    XCTAssertEqual(changed.consumedOrder?.start, now)
+    XCTAssertEqual(
+      changed.current(at: now.addingTimeInterval(1800), after: nil)?.entry.profileId, a.id)
+    XCTAssertNil(changed.applicableOrder(at: now.addingTimeInterval(-1)))
   }
 
   func testNewerScheduleVersionIsPreservedAndMalformedCurrentCanRecover() throws {

@@ -48,7 +48,7 @@ Foqos is not affiliated with Brick, Unpluq, Blok, or Opal.
 - Smart breaks, session history, focus streaks, and profile insights
 - Live Activities for Lock Screen and Dynamic Island status
 - Widgets and App Intents for faster profile control
-- Local-first privacy with no cloud sync or analytics
+- Local-first privacy with no analytics; optional Mac mirroring uses iCloud to sync selected profiles and schedules
 
 ## Blocking Strategies
 
