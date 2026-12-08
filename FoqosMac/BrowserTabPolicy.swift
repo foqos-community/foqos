@@ -58,7 +58,7 @@ final class BrowserTabPolicy: @unchecked Sendable {
   }
 
   func blockedHost(in address: String) -> String? {
-    guard let url = URLComponents(string: address),
+    guard let url = URL(string: address),
       let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
       let host = url.host, !host.isEmpty
     else { return nil }
@@ -101,11 +101,11 @@ func sweep<T: BrowserTransport>(
         guard policy.isEnabled else { break }
         do {
           guard let original = try transport.address(browser, tab: tab),
-            policy.blockedHost(in: original) != nil,
-            let current = try transport.address(browser, tab: tab), current == original
+            policy.blockedHost(in: original) != nil
           else { continue }
           try transport.prepareWrite(browser)
-          guard let host = policy.blockedHost(in: current),
+          guard let current = try transport.address(browser, tab: tab), current == original,
+            let host = policy.blockedHost(in: current),
             let destination = BrowserTabPolicy.blockedPageURL(base: page, host: host)
           else { continue }
           try transport.setAddress(destination.absoluteString, browser: browser, tab: tab)

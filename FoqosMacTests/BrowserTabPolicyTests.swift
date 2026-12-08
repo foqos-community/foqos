@@ -96,6 +96,29 @@ final class BrowserTabPolicyTests: XCTestCase {
     XCTAssertTrue(fixture.writes.isEmpty)
   }
 
+  func testIDNAHostsMatchFilterAndRedirectUsingWireHost() throws {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["xn--bcher-kva.example"]))
+    for address in ["https://xn--bcher-kva.example/path", "https://bücher.example/path"] {
+      XCTAssertEqual(policy.blockedHost(in: address), "xn--bcher-kva.example")
+      let fixture = FixtureTransport()
+      fixture.addresses = [1: [address, address]]
+      try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+      let write = try XCTUnwrap(fixture.writes.first)
+      XCTAssertEqual(URLComponents(string: write.address)?.fragment, "xn--bcher-kva.example")
+    }
+  }
+
+  func testNavigationDuringPreflightDoesNotRedirect() throws {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    let fixture = FixtureTransport()
+    fixture.addresses = [1: ["https://reddit.com", "https://reddit.com"]]
+    fixture.onPrepare = { fixture.addresses[1] = ["https://example.com"] }
+    try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+    XCTAssertTrue(fixture.writes.isEmpty)
+  }
+
   func testFragmentCannotChangePagePathOrQuery() throws {
     let result = try XCTUnwrap(BrowserTabPolicy.blockedPageURL(base: page, host: "evil#x?y"))
     let components = try XCTUnwrap(URLComponents(url: result, resolvingAgainstBaseURL: false))

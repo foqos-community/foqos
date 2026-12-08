@@ -52,13 +52,7 @@ private struct AppleEventTransport: BrowserTransport {
     guard let process = NSRunningApplication(processIdentifier: pid),
       process.bundleIdentifier == browser.id, process.launchDate == launchDate
     else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(procNotFound)) }
-    switch browserPermission(pid: pid, prompt: false) {
-    case .connected: break
-    case .denied, .notDetermined:
-      throw NSError(domain: NSOSStatusErrorDomain, code: Int(errAEEventNotPermitted))
-    case .failed(let code): throw NSError(domain: NSOSStatusErrorDomain, code: Int(code))
-    default: throw NSError(domain: NSOSStatusErrorDomain, code: Int(procNotFound))
-    }
+
   }
 
   func setAddress(_ address: String, browser: SupportedBrowser, tab: NSAppleEventDescriptor) throws
