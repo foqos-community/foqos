@@ -41,7 +41,7 @@ private struct BrowserTabControlRow: View {
       Label {
         Text(browser.name)
       } icon: {
-        BrowserIcon(bundleID: browser.bundleID)
+        BrowserIcon(bundleID: browser.id)
       }
       .lineLimit(1)
 
