@@ -64,12 +64,13 @@ final class FoqosLoginItemController: ObservableObject {
   @discardableResult
   func completeFirstSetup(isCompleted: Bool = false, skip: Bool = false) -> SetupWarning? {
     guard !isCompleted else { return nil }
-    refresh()
     if skip {
       _ = setEnabled(false)
       if isRequested { return .cancellation }
       return status == .notRegistered ? nil : .unavailable
-    } else if !hasExplicitOptOut && !isRequested {
+    }
+    refresh()
+    if !hasExplicitOptOut && !isRequested {
       let error = updateEnabled(true)
       if status == .enabled { return nil }
       if status == .requiresApproval { return .approval }
