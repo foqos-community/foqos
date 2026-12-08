@@ -85,8 +85,7 @@ struct FoqosMacApp: App {
     case .approvalRequired, .disabled, .failed, .notConfigured, .requiresRestart:
       return "exclamationmark.triangle.fill"
     case .enabled:
-      return controller.isBlocking || appSettings.isEnforcing
-        ? "hourglass.circle.fill" : "hourglass"
+      return controller.isBlocking ? "hourglass.circle.fill" : "hourglass"
     case .activatingExtension, .configuringFilter, .unknown:
       return "hourglass"
     }
