@@ -74,34 +74,36 @@ final class TLSClientHelloParserTests: XCTestCase {
   {
     let paused = FilterRules(isEnabled: false, domains: ["blocked.example"])
     let enabled = FilterRules(isEnabled: true, domains: ["blocked.example"])
-    var flows = TrackedWebFlows<String>()
-    for (serverName, flow) in [("www.blocked.example", "blocked"), ("allowed.example", "allowed")] {
+    for port in ["443", "8443"] {
+      var flows = TrackedWebFlows<String>()
       let id = UUID()
       let decision = WebFlowDecision.evaluate(
-        hostname: "cdn.example", port: "443", socketProtocol: IPPROTO_TCP, rules: paused)
+        hostname: "cdn.example", port: port, socketProtocol: IPPROTO_TCP, rules: paused)
       XCTAssertEqual(decision, .inspectData)
-      flows.track(flow, name: "cdn.example", for: id)
-      let hello = try captureClientHello(serverName: serverName, version: .TLSv13)
+      flows.track("blocked", name: "cdn.example", for: id)
+      flows.track("unrelated", name: "unrelated.example", for: UUID())
+      let hello = try captureClientHello(serverName: "www.blocked.example", version: .TLSv13)
       var buffer = Data()
       let splits = [1, min(5, hello.count), hello.count]
       for (start, end) in zip([0] + splits.dropLast(), splits) {
         buffer.append(hello[start..<end])
         if end < hello.count {
-          guard case .needMoreData = TLSClientHelloParser.parse(buffer) else {
+          guard case .needMoreData = WebRequestHostParser.parse(buffer, isEnabled: false) else {
             XCTFail("Expected an incomplete ClientHello")
             continue
           }
         }
       }
-      guard case .hostname(let hostname) = TLSClientHelloParser.parse(buffer) else {
-        XCTFail("Missing TLS server name for \(serverName)")
+      guard case .hostname(let hostname) = WebRequestHostParser.parse(buffer, isEnabled: false)
+      else {
+        XCTFail("Missing TLS server name on port \(port)")
         continue
       }
       flows.learn(hostname, for: id)
       XCTAssertFalse(WebFlowDecision.shouldBlock(hostname, rules: paused))
+      XCTAssertEqual(flows.removeFlowsToClose(from: paused, to: enabled), ["blocked"])
+      XCTAssertEqual(flows.count, 1)
     }
-    XCTAssertEqual(flows.removeFlowsToClose(from: paused, to: enabled), ["blocked"])
-    XCTAssertEqual(flows.count, 1)
   }
 
   func testRequestsMoreBytesForFragmentedClientHello() throws {

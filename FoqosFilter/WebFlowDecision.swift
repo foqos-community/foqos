@@ -6,13 +6,14 @@ enum WebFlowDecision: Equatable {
   case drop
   case inspectData
 
-  static let webPorts: Set<String> = ["80", "443", "8080", "8443"]
+  static let secureWebPorts: Set<String> = ["443", "8443"]
+  static let webPorts: Set<String> = secureWebPorts.union(["80", "8080"])
 
   static func evaluate(
     hostname: String?, port: String, socketProtocol: Int32, rules: FilterRules
   ) -> Self {
     guard webPorts.contains(port) else { return .allow }
-    guard rules.isEnabled || (port == "443" && socketProtocol == IPPROTO_TCP) else {
+    guard rules.isEnabled || (secureWebPorts.contains(port) && socketProtocol == IPPROTO_TCP) else {
       return .allow
     }
 
@@ -24,7 +25,7 @@ enum WebFlowDecision: Equatable {
     case IPPROTO_TCP:
       // Socket metadata can name a CDN while the TLS handshake names the requested site.
       return .inspectData
-    case IPPROTO_UDP where (port == "443" || port == "8443") && hostname == nil && rules.isEnabled:
+    case IPPROTO_UDP where secureWebPorts.contains(port) && hostname == nil:
       return .drop
     default:
       return .allow
