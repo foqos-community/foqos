@@ -311,7 +311,10 @@ struct MenuBarContentView: View {
   }
 
   private var emptyDomainMessage: String {
-    "No blocked websites are active."
+    if controller.isAllowModeActive && appSettings.isEnforcing {
+      return "Allow mode isn't supported on Mac."
+    }
+    return "No blocked websites are active."
   }
 }
 

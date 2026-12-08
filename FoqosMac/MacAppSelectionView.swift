@@ -160,7 +160,9 @@ struct MacAppSelectionView: View {
 
     let panel = NSOpenPanel()
     panel.title = "Choose Apps to Block"
-    panel.message = "Foqos quits these apps while \(profile.name) is active."
+    panel.message =
+      "Foqos may force-quit these apps while \(profile.name) is active. "
+      + "Unsaved work may be lost."
     panel.prompt = "Add"
     panel.allowedContentTypes = [.applicationBundle]
     panel.allowsMultipleSelection = true
