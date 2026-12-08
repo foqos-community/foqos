@@ -15,12 +15,13 @@ final class FilterDataProvider: NEFilterDataProvider {
   private var rules = FilterRules.disabled
   private var rulesAreValid = false
   private var settingsReady = false
+  private var pendingUpdateBatches = 0
   private var startGeneration = 0
 
   var appliedRulesDigest: String? {
     stateLock.lock()
     defer { stateLock.unlock() }
-    return settingsReady && rulesAreValid ? rules.digest : nil
+    return settingsReady && rulesAreValid && pendingUpdateBatches == 0 ? rules.digest : nil
   }
 
   override func startFilter(completionHandler: @escaping (Error?) -> Void) {
@@ -133,14 +134,14 @@ final class FilterDataProvider: NEFilterDataProvider {
   }
 
   private func reloadRules() {
+    stateLock.lock()
     let decodedRules = configuredRules
     let updatedRules = decodedRules ?? .disabled
-
-    stateLock.lock()
     let shouldResetFlows = updatedRules.isEnabled && updatedRules != rules
     rules = updatedRules
     rulesAreValid = decodedRules != nil
     let flowsToReset = shouldResetFlows ? Array(activeWebFlows.values) : []
+    if !flowsToReset.isEmpty { pendingUpdateBatches += 1 }
     stateLock.unlock()
 
     logger.notice(
@@ -149,6 +150,11 @@ final class FilterDataProvider: NEFilterDataProvider {
 
     for flow in flowsToReset {
       update(flow, using: .drop(), for: .any)
+    }
+    if !flowsToReset.isEmpty {
+      stateLock.lock()
+      pendingUpdateBatches -= 1
+      stateLock.unlock()
     }
   }
 

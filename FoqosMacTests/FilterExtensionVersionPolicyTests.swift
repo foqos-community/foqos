@@ -1,15 +1,6 @@
 import XCTest
 
 final class FilterExtensionVersionPolicyTests: XCTestCase {
-  func testMainDebugExtensionIsReplacedForStatusService() {
-    let status = FilterExtensionVersionPolicy.status(
-      bundledVersion: "13",
-      installedExtensions: [installedExtension(version: "12", isEnabled: true)]
-    )
-
-    XCTAssertEqual(status, .requiresUpdate(installedVersion: "12"))
-  }
-
   func testCurrentEnabledVersionDoesNotRequireActivation() {
     let status = FilterExtensionVersionPolicy.status(
       bundledVersion: "808",
@@ -19,13 +10,13 @@ final class FilterExtensionVersionPolicyTests: XCTestCase {
     XCTAssertEqual(status, .current)
   }
 
-  func testOlderEnabledVersionRequiresUpdate() {
+  func testOlderEnabledDebugVersionRequiresUpdate() {
     let status = FilterExtensionVersionPolicy.status(
-      bundledVersion: "808",
-      installedExtensions: [installedExtension(version: "806", isEnabled: true)]
+      bundledVersion: "13",
+      installedExtensions: [installedExtension(version: "12", isEnabled: true)]
     )
 
-    XCTAssertEqual(status, .requiresUpdate(installedVersion: "806"))
+    XCTAssertEqual(status, .requiresUpdate(installedVersion: "12"))
   }
 
   func testDisabledVersionPreservesSetupFlow() {
