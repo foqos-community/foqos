@@ -5,7 +5,7 @@ final class WebFlowDecisionTests: XCTestCase {
   private let rules = FilterRules(isEnabled: true, domains: ["blocked.example"])
 
   func testGivenUnlistedSocketHostname_WhenConnectingOverHTTPS_ThenInspectsTLS() {
-    XCTAssertEqual(decision("cdn.example", port: "443", protocol: IPPROTO_TCP), .inspectTLS)
+    XCTAssertEqual(decision("cdn.example", port: "443", protocol: IPPROTO_TCP), .inspectData)
   }
 
   func testGivenBlockedHostname_WhenConnectingOverHTTPS_ThenDropsImmediately() {
@@ -13,7 +13,7 @@ final class WebFlowDecisionTests: XCTestCase {
   }
 
   func testGivenMissingHostname_WhenConnectingOverHTTPS_ThenInspectsTLS() {
-    XCTAssertEqual(decision(nil, port: "443", protocol: IPPROTO_TCP), .inspectTLS)
+    XCTAssertEqual(decision(nil, port: "443", protocol: IPPROTO_TCP), .inspectData)
   }
 
   func testUDP443UsesSocketHostname() {
@@ -24,8 +24,19 @@ final class WebFlowDecisionTests: XCTestCase {
 
   func testHTTPUsesSocketHostname() {
     XCTAssertEqual(decision("www.blocked.example", port: "80", protocol: IPPROTO_TCP), .drop)
-    XCTAssertEqual(decision("cdn.example", port: "80", protocol: IPPROTO_TCP), .allow)
-    XCTAssertEqual(decision(nil, port: "80", protocol: IPPROTO_TCP), .allow)
+    XCTAssertEqual(decision("cdn.example", port: "80", protocol: IPPROTO_TCP), .inspectData)
+    XCTAssertEqual(decision(nil, port: "80", protocol: IPPROTO_TCP), .inspectData)
+  }
+
+  func testAlternatePortsAndUnrelatedTraffic() {
+    for port in ["80", "443", "8080", "8443"] {
+      XCTAssertEqual(decision("cdn.example", port: port, protocol: IPPROTO_TCP), .inspectData)
+      XCTAssertEqual(decision("blocked.example", port: port, protocol: IPPROTO_TCP), .drop)
+      if port != "443" {
+        XCTAssertEqual(decision(nil, port: port, protocol: IPPROTO_UDP), .allow)
+      }
+    }
+    XCTAssertEqual(decision("cdn.example", port: "1234", protocol: IPPROTO_TCP), .allow)
   }
 
   func testGivenDisabledRules_WhenEvaluatingFlows_ThenOnlyTCP443IsInspected() {

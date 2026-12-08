@@ -1,0 +1,101 @@
+import Foundation
+import XCTest
+
+final class WebRequestHostParserTests: XCTestCase {
+  func testOriginFormHostAndRules() {
+    let rules = FilterRules(isEnabled: true, domains: ["blocked.example"])
+    for request in [
+      "GET /path HTTP/1.1\r\nhOsT: WWW.Blocked.Example:8080\r\n\r\n",
+      "GET / HTTP/1.0\r\nHost: www.blocked.example\r\n\r\n",
+    ] {
+      guard case .hostname(let host) = WebRequestHostParser.parse(Data(request.utf8)) else {
+        XCTFail("Expected host")
+        continue
+      }
+      XCTAssertTrue(rules.shouldBlock(host))
+    }
+  }
+
+  func testLearnedHostDrivesLaterRuleChanges() {
+    let request = Data("GET / HTTP/1.1\r\nHost: blocked.example\r\n\r\n".utf8)
+    guard case .hostname(let host) = WebRequestHostParser.parse(request) else {
+      return XCTFail("Expected host")
+    }
+    let id = UUID()
+    var flows = TrackedWebFlows<String>()
+    flows.track("flow", name: "cdn.example", for: id)
+    flows.learn(host, for: id)
+    let rules = FilterRules(isEnabled: true, domains: ["blocked.example"])
+    XCTAssertEqual(flows.removeFlowsToClose(from: .disabled, to: rules), ["flow"])
+  }
+
+  func testAbsoluteFormUsesRequestAuthority() {
+    let request = "GET http://blocked.example:8080/path?q=1 HTTP/1.1\r\nHost: cdn.example\r\n\r\n"
+    guard case .hostname(let host) = WebRequestHostParser.parse(Data(request.utf8)) else {
+      return XCTFail("Expected absolute target host")
+    }
+    XCTAssertEqual(host, "blocked.example")
+  }
+
+  func testWaitsForCompleteHeaderAndIgnoresBinaryBody() {
+    let request = Data("GET / HTTP/1.1\r\nHost: blocked.example\r\n\r\n".utf8)
+    for length in 0..<request.count {
+      guard case .needMoreData(let count) = WebRequestHostParser.parse(request.prefix(length))
+      else {
+        XCTFail("Expected more data at \(length)")
+        continue
+      }
+      XCTAssertGreaterThan(count, length)
+    }
+    var withBody = request
+    withBody.append(contentsOf: [0xff, 0x00, 0x16])
+    guard case .hostname(let host) = WebRequestHostParser.parse(withBody) else {
+      return XCTFail("Expected host before binary body")
+    }
+    XCTAssertEqual(host, "blocked.example")
+  }
+
+  func testRejectsMissingInvalidOrOversizedHeaders() {
+    let requests = [
+      "GET / HTTP/1.0\r\n\r\n",
+      "GET / HTTP/2.0\r\nHost: blocked.example\r\n\r\n",
+      "GET / HTTP/1.1\r\nHost: user@blocked.example\r\n\r\n",
+      "GET / HTTP/1.1\r\nHost: blocked.example/path\r\n\r\n",
+      "CONNECT blocked.example:443 HTTP/1.1\r\nHost: blocked.example\r\n\r\n",
+    ]
+    for request in requests {
+      guard case .notClientHello = WebRequestHostParser.parse(Data(request.utf8)) else {
+        XCTFail("Expected rejection: \(request)")
+        continue
+      }
+    }
+    let oversized = Data(repeating: 65, count: TLSClientHelloParser.maximumByteCount)
+    guard case .notClientHello = WebRequestHostParser.parse(oversized) else {
+      return XCTFail("Expected oversized header rejection")
+    }
+  }
+
+  func testDispatchesTLSClientHelloHostname() {
+    let name = Array("blocked.example".utf8)
+    let nameEntry: [UInt8] = [0, 0, UInt8(name.count)] + name
+    let serverNames: [UInt8] = [0, UInt8(nameEntry.count)] + nameEntry
+    let extensions: [UInt8] = [0, 0, 0, UInt8(serverNames.count)] + serverNames
+    let hello: [UInt8] =
+      [3, 3] + Array(repeating: 0, count: 32)
+      + [0, 0, 2, 0x13, 1, 1, 0, 0, UInt8(extensions.count)] + extensions
+    let handshake: [UInt8] = [1, 0, 0, UInt8(hello.count)] + hello
+    let record = Data([22, 3, 3, 0, UInt8(handshake.count)] + handshake)
+    guard case .hostname(let hostname) = WebRequestHostParser.parse(record) else {
+      return XCTFail("Expected TLS server name")
+    }
+    XCTAssertEqual(hostname, "blocked.example")
+  }
+
+  func testDispatchesTLSRecords() {
+    let partial = Data([22, 3, 3, 0, 10])
+    guard case .needMoreData(let count) = WebRequestHostParser.parse(partial) else {
+      return XCTFail("Expected TLS parser to request the record")
+    }
+    XCTAssertEqual(count, 15)
+  }
+}

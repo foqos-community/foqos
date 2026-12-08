@@ -58,7 +58,7 @@ final class TLSClientHelloParserTests: XCTestCase {
     let rules = FilterRules(isEnabled: true, domains: ["reddit.com"])
     let decision = WebFlowDecision.evaluate(
       hostname: "reddit.map.fastly.net", port: "443", socketProtocol: IPPROTO_TCP, rules: rules)
-    XCTAssertEqual(decision, .inspectTLS)
+    XCTAssertEqual(decision, .inspectData)
 
     for (serverName, shouldBlock) in [("www.reddit.com", true), ("example.com", false)] {
       let hello = try captureClientHello(serverName: serverName, version: .TLSv13)

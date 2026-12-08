@@ -4,7 +4,9 @@ import Foundation
 enum WebFlowDecision: Equatable {
   case allow
   case drop
-  case inspectTLS
+  case inspectData
+
+  static let webPorts: Set<String> = ["80", "443", "8080", "8443"]
 
   static func evaluate(
     hostname: String?, port: String, socketProtocol: Int32, rules: FilterRules
@@ -13,13 +15,13 @@ enum WebFlowDecision: Equatable {
       return .drop
     }
 
-    guard port == "443" else { return .allow }
+    guard webPorts.contains(port) else { return .allow }
 
     switch socketProtocol {
     case IPPROTO_TCP:
       // Socket metadata can name a CDN while the TLS handshake names the requested site.
-      return .inspectTLS
-    case IPPROTO_UDP where hostname == nil && rules.isEnabled:
+      return .inspectData
+    case IPPROTO_UDP where port == "443" && hostname == nil && rules.isEnabled:
       return .drop
     default:
       return .allow

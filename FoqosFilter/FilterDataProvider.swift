@@ -84,7 +84,7 @@ final class FilterDataProvider: NEFilterDataProvider {
       return .allow()
     }
 
-    switch TLSClientHelloParser.parse(data) {
+    switch WebRequestHostParser.parse(data) {
     case .hostname(let hostname):
       stateLock.lock()
       outboundBuffers.removeValue(forKey: flow.identifier)
@@ -162,7 +162,7 @@ final class FilterDataProvider: NEFilterDataProvider {
       return WebFlowDecision.shouldBlock(hostname, rules: rules) ? loggedDrop(hostname) : .allow()
     }
 
-    guard endpoint.port == "80" || endpoint.port == "443" else {
+    guard WebFlowDecision.webPorts.contains(endpoint.port) else {
       return .allow()
     }
 
@@ -174,7 +174,7 @@ final class FilterDataProvider: NEFilterDataProvider {
       return .allow()
     case .drop:
       return loggedDrop(hostname)
-    case .inspectTLS:
+    case .inspectData:
       return .filterDataVerdict(
         withFilterInbound: false,
         peekInboundBytes: 0,
@@ -192,7 +192,7 @@ final class FilterDataProvider: NEFilterDataProvider {
       return .allow()
     }
 
-    logger.debug("Blocked TLS hostname: \(hostname, privacy: .private)")
+    logger.debug("Blocked request hostname: \(hostname, privacy: .private)")
     return .drop()
   }
 
@@ -238,7 +238,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     guard let endpoint = flow.remoteEndpoint as? NWHostEndpoint else {
       return false
     }
-    return endpoint.port == "80" || endpoint.port == "443"
+    return WebFlowDecision.webPorts.contains(endpoint.port)
   }
 
   private func hostname(for flow: NEFilterFlow) -> String? {
