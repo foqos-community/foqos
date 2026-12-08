@@ -5,6 +5,7 @@ struct MenuBarContentView: View {
   @EnvironmentObject private var filterManager: FoqosFilterManager
   @EnvironmentObject private var onboardingController: FoqosOnboardingWindowController
   @EnvironmentObject private var updaterController: FoqosUpdaterController
+  @EnvironmentObject private var tabBlocker: BrowserTabBlocker
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -16,6 +17,17 @@ struct MenuBarContentView: View {
 
       Divider()
 
+      if !tabBlocker.installed.isEmpty {
+        BrowserTabControlsView(
+          installed: tabBlocker.installed,
+          access: tabBlocker.access,
+          requestAccess: tabBlocker.requestAccess,
+          openAutomationSettings: tabBlocker.openAutomationSettings
+        )
+
+        Divider()
+      }
+
       footer
 
       actions
@@ -26,6 +38,7 @@ struct MenuBarContentView: View {
     .frame(width: 360)
     .onAppear {
       filterManager.refreshStatus()
+      tabBlocker.refresh()
     }
   }
 
@@ -286,4 +299,5 @@ struct MenuActionItem: View {
     .environmentObject(filterManager)
     .environmentObject(onboardingController)
     .environmentObject(FoqosUpdaterController())
+    .environmentObject(BrowserTabBlocker())
 }
