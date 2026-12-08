@@ -205,6 +205,43 @@ final class MacAppBlockingTests: XCTestCase {
     XCTAssertTrue((model.selections[id] ?? []).isEmpty)
   }
 
+  func testPickerNamesRejectedAppsAndKeepsValidSelections() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let suite = "foqos-test-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let id = UUID()
+    let model = MacAppSettingsModel(defaults: defaults)
+    model.observe(profileID: id, name: "Work")
+    var urls: [URL] = []
+    for (name, identifier, background) in [
+      ("Allowed", "example.allowed", false), ("Finder", "com.apple.finder", false),
+      ("Agent", "example.agent", true),
+    ] {
+      let app = root.appendingPathComponent("\(name).app")
+      let contents = app.appendingPathComponent("Contents")
+      try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+      let info: [String: Any] = [
+        "CFBundleIdentifier": identifier, "CFBundleName": name, "CFBundlePackageType": "APPL",
+        "LSBackgroundOnly": background,
+      ]
+      let data = try PropertyListSerialization.data(
+        fromPropertyList: info, format: .xml, options: 0)
+      try data.write(to: contents.appendingPathComponent("Info.plist"))
+      urls.append(app)
+    }
+    model.addApplications(at: urls, to: id)
+    XCTAssertEqual(model.selections[id]?.map(\.bundleID), ["example.allowed"])
+    let error = try XCTUnwrap(model.errorMessage)
+    XCTAssertTrue(error.contains("Finder"))
+    XCTAssertTrue(error.contains("Agent"))
+    XCTAssertFalse(error.contains("Allowed"))
+    XCTAssertFalse(error.contains(root.path))
+    XCTAssertEqual(
+      MacAppSettingsModel(defaults: defaults).selections[id]?.map(\.bundleID), ["example.allowed"])
+  }
+
   func testMenuBarAppCanBeSelectedAndEnforcedAfterPause() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let appURL = root.appendingPathComponent("Menu.app")

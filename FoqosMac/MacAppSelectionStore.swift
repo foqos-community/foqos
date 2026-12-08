@@ -126,6 +126,7 @@ final class MacAppSettingsModel: ObservableObject {
       errorMessage = "Couldn't update Mac app settings."
       return
     }
+    var rejectedNames: [String] = []
     for url in urls {
       let resolved = url.resolvingSymlinksInPath().standardizedFileURL
       guard !Self.isSystemService(resolved),
@@ -135,7 +136,8 @@ final class MacAppSettingsModel: ObservableObject {
         !Self.flag("LSBackgroundOnly", in: bundle),
         !Self.isProtected(id)
       else {
-        errorMessage = "That app can't be selected for blocking."
+        let name = url.deletingPathExtension().lastPathComponent
+        rejectedNames.append(name.isEmpty ? "An app" : name)
         continue
       }
       let name =
@@ -145,6 +147,10 @@ final class MacAppSettingsModel: ObservableObject {
       if !(selections[profileID] ?? []).contains(where: { $0.bundleID == id }) {
         selections[profileID, default: []].append(MacAppSelection(bundleID: id, name: name))
       }
+    }
+    if !rejectedNames.isEmpty {
+      let names = ListFormatter.localizedString(byJoining: rejectedNames)
+      errorMessage = "Couldn't add \(names)."
     }
     save()
     onChange?()
