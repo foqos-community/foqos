@@ -10,8 +10,16 @@ enum TLSClientHelloParser {
   static let initialByteCount = 5
   static let maximumByteCount = 65_535
 
+  static func initialPeekByteCount(isEnabled: Bool) -> Int {
+    isEnabled ? initialByteCount : 1
+  }
+
   static func parse(_ data: Data) -> TLSClientHelloParseResult {
     let bytes = [UInt8](data)
+
+    if let first = bytes.first, first != 22 {
+      return .notClientHello
+    }
 
     guard bytes.count >= initialByteCount else {
       return .needMoreData(initialByteCount)

@@ -179,7 +179,7 @@ final class FilterDataProvider: NEFilterDataProvider {
         withFilterInbound: false,
         peekInboundBytes: 0,
         filterOutbound: true,
-        peekOutboundBytes: TLSClientHelloParser.initialByteCount
+        peekOutboundBytes: TLSClientHelloParser.initialPeekByteCount(isEnabled: rules.isEnabled)
       )
     }
   }
