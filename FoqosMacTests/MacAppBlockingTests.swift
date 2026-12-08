@@ -71,7 +71,10 @@ final class MacAppBlockingTests: XCTestCase {
   func testRunningAppIsForceQuitAfterGracePeriod() async {
     let app = FakeApp()
     let forced = expectation(description: "force termination")
-    app.onForce = { forced.fulfill() }
+    app.onForce = {
+      app.isTerminated = true
+      forced.fulfill()
+    }
     var continuation: CheckedContinuation<Void, Error>?
     let blocker = MacAppBlocker(
       runningApplications: { [app] }, processID: 99,
@@ -82,6 +85,112 @@ final class MacAppBlockingTests: XCTestCase {
     continuation?.resume()
     await fulfillment(of: [forced], timeout: 1)
     XCTAssertEqual(app.forceCount, 1)
+  }
+
+  func testAcceptedForceQuitIsVerifiedAndDeduplicated() async {
+    let app = FakeApp()
+    let firstSleep = expectation(description: "grace period")
+    let secondSleep = expectation(description: "verification period")
+    let failed = expectation(description: "failed to exit")
+    var continuations: [CheckedContinuation<Void, Error>] = []
+    let blocker = MacAppBlocker(
+      runningApplications: { [app] }, processID: 99,
+      sleep: {
+        try await withCheckedThrowingContinuation { continuation in
+          continuations.append(continuation)
+          if continuations.count == 1 { firstSleep.fulfill() } else { secondSleep.fulfill() }
+        }
+      }, onFailure: { failed.fulfill() }
+    )
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    await fulfillment(of: [firstSleep], timeout: 1)
+    continuations[0].resume()
+    await fulfillment(of: [secondSleep], timeout: 1)
+    XCTAssertEqual(app.forceCount, 1)
+    blocker.consider(app)
+    XCTAssertEqual(app.terminateCount, 1)
+    continuations[1].resume()
+    await fulfillment(of: [failed], timeout: 1)
+  }
+
+  func testCancellationDuringVerificationDoesNotReportFailure() async {
+    let app = FakeApp()
+    let firstSleep = expectation(description: "grace period")
+    let secondSleep = expectation(description: "verification period")
+    let failed = expectation(description: "no stale failure")
+    failed.isInverted = true
+    var continuations: [CheckedContinuation<Void, Error>] = []
+    let blocker = MacAppBlocker(
+      runningApplications: { [app] }, processID: 99,
+      sleep: {
+        try await withCheckedThrowingContinuation { continuation in
+          continuations.append(continuation)
+          if continuations.count == 1 { firstSleep.fulfill() } else { secondSleep.fulfill() }
+        }
+      }, onFailure: { failed.fulfill() }
+    )
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    await fulfillment(of: [firstSleep], timeout: 1)
+    continuations[0].resume()
+    await fulfillment(of: [secondSleep], timeout: 1)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+    continuations[1].resume()
+    await fulfillment(of: [failed], timeout: 0.1)
+  }
+
+  func testExitDuringVerificationDoesNotReportFailure() async {
+    let app = FakeApp()
+    let firstSleep = expectation(description: "grace period")
+    let secondSleep = expectation(description: "verification period")
+    let failed = expectation(description: "no failure after exit")
+    failed.isInverted = true
+    var continuations: [CheckedContinuation<Void, Error>] = []
+    let blocker = MacAppBlocker(
+      runningApplications: { [app] }, processID: 99,
+      sleep: {
+        try await withCheckedThrowingContinuation { continuation in
+          continuations.append(continuation)
+          if continuations.count == 1 { firstSleep.fulfill() } else { secondSleep.fulfill() }
+        }
+      }, onFailure: { failed.fulfill() }
+    )
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    await fulfillment(of: [firstSleep], timeout: 1)
+    continuations[0].resume()
+    await fulfillment(of: [secondSleep], timeout: 1)
+    app.isTerminated = true
+    continuations[1].resume()
+    await fulfillment(of: [failed], timeout: 0.1)
+  }
+
+  func testOnlyLockedProfilePreventsRemoval() {
+    let work = MacAppProfile(id: UUID(), name: "Work")
+    let home = MacAppProfile(id: UUID(), name: "Home")
+    let app = MacAppSelection(bundleID: "example.app", name: "App")
+    let model = MacAppSettingsModel.preview(
+      profiles: [work, home], selections: [work.id: [app], home.id: [app]],
+      lockedProfileID: work.id, isEnforcing: true)
+    model.removeApplication(bundleID: app.bundleID, from: home.id)
+    XCTAssertTrue(model.selections[home.id]?.isEmpty == true)
+    model.removeApplication(bundleID: app.bundleID, from: work.id)
+    XCTAssertEqual(model.selections[work.id], [app])
+    model.setState(isLocked: true, profileID: nil, isEnforcing: false)
+    XCTAssertTrue(model.isEditingLocked(for: home.id))
+  }
+
+  func testFailureClearsWhenSessionEndsButOtherErrorsRemain() {
+    let id = UUID()
+    let model = MacAppSettingsModel.preview(
+      profiles: [MacAppProfile(id: id, name: "Work")], selections: [:],
+      lockedProfileID: id, isEnforcing: true)
+    model.setState(isLocked: true, profileID: id, isEnforcing: true, sessionID: "one")
+    model.reportFailure()
+    model.setState(isLocked: false, profileID: nil, isEnforcing: false)
+    XCTAssertNil(model.errorMessage)
+    model.addApplications(at: [], to: UUID())
+    XCTAssertNotNil(model.errorMessage)
+    model.setState(isLocked: false, profileID: nil, isEnforcing: false)
+    XCTAssertNotNil(model.errorMessage)
   }
 
   func testGracefulExitDoesNotForceQuit() async {
@@ -168,7 +277,7 @@ final class MacAppBlockingTests: XCTestCase {
     let id = UUID()
     let model = MacAppSettingsModel(defaults: defaults)
     model.observe(profileID: id, name: "Work")
-    model.setState(isLocked: true, isEnforcing: false)
+    model.setState(isLocked: true, profileID: id, isEnforcing: false)
     model.addApplications(at: [contents.deletingLastPathComponent()], to: id)
     XCTAssertEqual(model.selections[id]?.map(\.bundleID), ["example.fixture"])
     model.removeApplication(bundleID: "example.fixture", from: id)
@@ -294,23 +403,6 @@ final class MacAppBlockingTests: XCTestCase {
     XCTAssertEqual(defaults.data(forKey: MacAppSettingsModel.storageKey), data)
   }
 
-  func testVersionlessSettingsLoadAndAreSavedAsVersionOne() throws {
-    let suite = "foqos-test-\(UUID())"
-    let defaults = UserDefaults(suiteName: suite)!
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let id = UUID()
-    let data = try JSONSerialization.data(withJSONObject: [
-      "profiles": [["id": id.uuidString, "name": "Work"]], "selections": [],
-    ])
-    defaults.set(data, forKey: MacAppSettingsModel.storageKey)
-    let model = MacAppSettingsModel(defaults: defaults)
-    XCTAssertEqual(model.profiles, [MacAppProfile(id: id, name: "Work")])
-    model.observe(profileID: id, name: "Updated")
-    let saved = try XCTUnwrap(defaults.data(forKey: MacAppSettingsModel.storageKey))
-    let object = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: Any])
-    XCTAssertEqual(object["version"] as? Int, 1)
-  }
-
   func testCorruptSettingsAreNotOverwritten() {
     let suite = "foqos-test-\(UUID())"
     let defaults = UserDefaults(suiteName: suite)!
@@ -332,7 +424,7 @@ final class MacAppBlockingTests: XCTestCase {
     model.observe(profileID: id, name: "Work")
     XCTAssertEqual(
       MacAppSettingsModel(defaults: defaults).profiles, [MacAppProfile(id: id, name: "Work")])
-    model.setState(isLocked: true, isEnforcing: false)
+    model.setState(isLocked: true, profileID: id, isEnforcing: false)
     model.removeApplication(bundleID: "example.slack", from: id)
     XCTAssertNotNil(model.errorMessage)
   }

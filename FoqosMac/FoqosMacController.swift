@@ -186,8 +186,10 @@ final class FoqosMacController: ObservableObject {
     let profileID = MacAppBlocker.activeProfileID(for: syncedRecord, at: now)
     let ids = Set(profileID.flatMap { appSettings.selections[$0] }?.map(\.bundleID) ?? [])
     appSettings.setState(
-      isLocked: isLocked, isEnforcing: profileID != nil && !ids.isEmpty,
-      isPausedOrOnBreak: state == .paused || state == .breakActive
+      isLocked: isLocked, profileID: syncedRecord?.profileId,
+      isEnforcing: profileID != nil && !ids.isEmpty,
+      isPausedOrOnBreak: state == .paused || state == .breakActive,
+      sessionID: syncedRecord?.sessionId
     )
     appBlocker.update(
       profileID: profileID, sessionID: state == .active ? syncedRecord?.sessionId : nil,

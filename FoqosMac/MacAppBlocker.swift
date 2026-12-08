@@ -94,9 +94,17 @@ final class MacAppBlocker {
       guard let self else { return }
       do { try await self.sleep() } catch { return }
       guard !Task.isCancelled else { return }
+      guard self.eligible(app) else {
+        self.pending[key] = nil
+        return
+      }
+      let accepted = app.forceTerminate()
+      if accepted && !app.isTerminated {
+        do { try await self.sleep() } catch { return }
+        guard !Task.isCancelled else { return }
+      }
       self.pending[key] = nil
-      guard self.eligible(app) else { return }
-      if !app.forceTerminate() && !app.isTerminated { self.onFailure() }
+      if self.eligible(app) { self.onFailure() }
     }
     pending[key] = task
     if !requested && app.isTerminated {
