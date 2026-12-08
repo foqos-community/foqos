@@ -30,7 +30,9 @@ final class BrowserTabPolicyTests: XCTestCase {
     fixture.onRead = { tab in if tab == 3 { policy.update(.disabled) } }
     try sweep(browser: browser, transport: fixture, policy: policy, page: page)
     XCTAssertEqual(fixture.writes.count, 1)
-    XCTAssertEqual(URLComponents(string: fixture.writes[0])?.fragment, "reddit.com")
+    let write = try XCTUnwrap(fixture.writes.first)
+    XCTAssertEqual(write.tab, 1)
+    XCTAssertEqual(URLComponents(string: write.address)?.fragment, "reddit.com")
   }
 
   func testVanishedTabDoesNotStopLaterWindow() throws {
@@ -101,7 +103,7 @@ final class BrowserTabPolicyTests: XCTestCase {
 
 private final class FixtureTransport: BrowserTransport {
   var addresses: [Int: [String]] = [:]
-  var writes: [String] = []
+  var writes: [(tab: Int, address: String)] = []
   var onRead: ((Int) -> Void)?
   func windows(_ browser: SupportedBrowser) throws -> [Int] { [0, 1] }
   func tabs(_ browser: SupportedBrowser, window: Int) throws -> [Int] {
@@ -117,6 +119,6 @@ private final class FixtureTransport: BrowserTransport {
     return value
   }
   func setAddress(_ address: String, browser: SupportedBrowser, tab: Int) throws {
-    writes.append(address)
+    writes.append((tab: tab, address: address))
   }
 }
