@@ -131,11 +131,19 @@ private func browserPermission(pid: pid_t, prompt: Bool) -> BrowserAccess {
   }
 }
 
+struct BrowserProcess {
+  let processIdentifier: pid_t
+  let launchDate: Date?
+}
+
 @MainActor
 final class BrowserTabBlocker: ObservableObject {
   @Published private(set) var installed: [SupportedBrowser] = []
   @Published private(set) var access: [String: BrowserAccess] = [:]
   private let policy = BrowserTabPolicy()
+  private let isInstalled: (String) -> Bool
+  private let running: (String) -> BrowserProcess?
+  private let permission: (pid_t, Bool) -> BrowserAccess
   private let workers = Dictionary(
     uniqueKeysWithValues: SupportedBrowser.all.map {
       ($0.id, DispatchQueue(label: "foqos.browser.\($0.id)"))
@@ -144,7 +152,22 @@ final class BrowserTabBlocker: ObservableObject {
   private var scanning: Set<String> = []
   private var timer: Timer?
 
-  init() { refresh() }
+  init(
+    isInstalled: @escaping (String) -> Bool = {
+      NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+    },
+    running: @escaping (String) -> BrowserProcess? = { id in
+      NSRunningApplication.runningApplications(withBundleIdentifier: id).first.map {
+        BrowserProcess(processIdentifier: $0.processIdentifier, launchDate: $0.launchDate)
+      }
+    },
+    permission: @escaping (pid_t, Bool) -> BrowserAccess = browserPermission
+  ) {
+    self.isInstalled = isInstalled
+    self.running = running
+    self.permission = permission
+    refresh()
+  }
 
   deinit { timer?.invalidate() }
 
@@ -167,19 +190,20 @@ final class BrowserTabBlocker: ObservableObject {
 
   func refresh() {
     installed = SupportedBrowser.all.filter {
-      NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.id) != nil
+      isInstalled($0.id)
     }
     for browser in installed where access[browser.id] != .checking {
       guard
-        let app = NSRunningApplication.runningApplications(withBundleIdentifier: browser.id).first,
+        let app = running(browser.id),
         let queue = workers[browser.id]
       else {
         access[browser.id] = .notRunning
         continue
       }
       let pid = app.processIdentifier
+      let permission = permission
       queue.async { [weak self] in
-        let result = browserPermission(pid: pid, prompt: false)
+        let result = permission(pid, false)
         Task { @MainActor [weak self] in
           guard let self, self.access[browser.id] != .checking, !self.scanning.contains(browser.id)
           else { return }
@@ -194,22 +218,24 @@ final class BrowserTabBlocker: ObservableObject {
     access[browser.id] = .checking
     Task { [self] in
       do {
-        let app: NSRunningApplication
-        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: browser.id)
-          .first
-        {
-          app = running
+        let app: BrowserProcess
+        if let runningApp = running(browser.id) {
+          app = runningApp
         } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.id) {
           let configuration = NSWorkspace.OpenConfiguration()
           configuration.activates = false
-          app = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+          let launched = try await NSWorkspace.shared.openApplication(
+            at: url, configuration: configuration)
+          app = BrowserProcess(
+            processIdentifier: launched.processIdentifier, launchDate: launched.launchDate)
         } else {
           access[browser.id] = .notRunning
           return
         }
         let pid = app.processIdentifier
+        let permission = permission
         consentQueue.async { [weak self] in
-          let result = browserPermission(pid: pid, prompt: true)
+          let result = permission(pid, true)
           Task { @MainActor [weak self] in
             self?.access[browser.id] = result
           }
@@ -233,7 +259,7 @@ final class BrowserTabBlocker: ObservableObject {
     for browser in SupportedBrowser.all
     where !scanning.contains(browser.id) && access[browser.id] != .checking {
       guard
-        let app = NSRunningApplication.runningApplications(withBundleIdentifier: browser.id).first,
+        let app = running(browser.id),
         let queue = workers[browser.id]
       else {
         if let current = access[browser.id], current != .notRunning {
@@ -249,8 +275,9 @@ final class BrowserTabBlocker: ObservableObject {
       let pid = app.processIdentifier
       let launchDate = app.launchDate
       let policy = policy
+      let permission = permission
       queue.async { [weak self] in
-        var result = browserPermission(pid: pid, prompt: false)
+        var result = permission(pid, false)
         if result == .connected {
           do {
             try sweep(
