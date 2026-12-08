@@ -143,6 +143,14 @@ final class MacAppSettingsModel: ObservableObject {
     return false
   }
 
+  static func selectableBundle(at url: URL) -> Bundle? {
+    guard url.pathExtension.lowercased() == "app", let bundle = Bundle(url: url),
+      bundle.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL",
+      let id = bundle.bundleIdentifier, !id.isEmpty, !flag("LSBackgroundOnly", in: bundle)
+    else { return nil }
+    return bundle
+  }
+
   func addApplications(at urls: [URL], to profileID: UUID) {
     guard isReadable, profiles.contains(where: { $0.id == profileID }) else {
       isBlockingFailure = false
@@ -152,12 +160,8 @@ final class MacAppSettingsModel: ObservableObject {
     var rejectedNames: [String] = []
     for url in urls {
       let resolved = url.resolvingSymlinksInPath().standardizedFileURL
-      guard !Self.isSystemService(resolved),
-        resolved.pathExtension.lowercased() == "app", let bundle = Bundle(url: resolved),
-        bundle.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL",
-        let id = bundle.bundleIdentifier, !id.isEmpty,
-        !Self.flag("LSBackgroundOnly", in: bundle),
-        !Self.isProtected(id)
+      guard !Self.isSystemService(resolved), let bundle = Self.selectableBundle(at: resolved),
+        let id = bundle.bundleIdentifier, !Self.isProtected(id)
       else {
         let name = url.deletingPathExtension().lastPathComponent
         rejectedNames.append(name.isEmpty ? "An app" : name)

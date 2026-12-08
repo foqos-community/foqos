@@ -6,15 +6,19 @@ import Foundation
 protocol MacRunningApplication: AnyObject {
   var bundleIdentifier: String? { get }
   var isTerminated: Bool { get }
-  var activationPolicy: NSApplication.ActivationPolicy { get }
   var applicationURL: URL? { get }
   func isSameApplication(as other: any MacRunningApplication) -> Bool
+  func isUserFacingApplication(at url: URL) -> Bool
   func terminate() -> Bool
   func forceTerminate() -> Bool
 }
 
 extension NSRunningApplication: MacRunningApplication {
   var applicationURL: URL? { bundleURL }
+  func isUserFacingApplication(at url: URL) -> Bool {
+    guard let bundle = MacAppSettingsModel.selectableBundle(at: url) else { return false }
+    return bundle.bundleIdentifier == bundleIdentifier
+  }
   func isSameApplication(as other: any MacRunningApplication) -> Bool {
     guard let other = other as? NSRunningApplication else { return false }
     return isEqual(other)
@@ -131,11 +135,11 @@ final class MacAppBlocker {
     guard isCurrent(), profileID != nil, let id = app.bundleIdentifier, bundleIDs.contains(id),
       !MacAppSettingsModel.isProtected(id),
       !(currentApplication.map { app.isSameApplication(as: $0) } ?? false),
-      app.activationPolicy == .regular || app.activationPolicy == .accessory, !app.isTerminated
+      !app.isTerminated
     else { return false }
     guard let url = app.applicationURL?.resolvingSymlinksInPath().standardizedFileURL else {
       return false
     }
-    return !MacAppSettingsModel.isSystemService(url)
+    return !MacAppSettingsModel.isSystemService(url) && app.isUserFacingApplication(at: url)
   }
 }

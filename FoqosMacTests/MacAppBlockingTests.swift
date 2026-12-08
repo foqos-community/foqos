@@ -9,12 +9,18 @@ final class MacAppBlockingTests: XCTestCase {
     var identity = UUID()
     var isTerminated = false
     var activationPolicy: NSApplication.ActivationPolicy = .regular
+    var isUserFacing = true
+    var metadataReads = 0
     var applicationURL: URL? = URL(fileURLWithPath: "/Applications/Slack.app")
     var terminateCount = 0
     var forceCount = 0
     var onForce: (() -> Void)?
     func isSameApplication(as other: any MacRunningApplication) -> Bool {
       (other as? FakeApp)?.identity == identity
+    }
+    func isUserFacingApplication(at url: URL) -> Bool {
+      metadataReads += 1
+      return isUserFacing
     }
     func terminate() -> Bool {
       terminateCount += 1
@@ -375,16 +381,32 @@ final class MacAppBlockingTests: XCTestCase {
     XCTAssertEqual(app.terminateCount, 1)
   }
 
-  func testProtectedAndNonRegularAppsAreNeverTerminated() {
+  func testInitiallyProhibitedSelectedAppIsEnforcedButBackgroundAppsAreNot() {
     let app = FakeApp()
     let blocker = MacAppBlocker(runningApplications: { [app] })
     app.bundleIdentifier = "com.apple.finder"
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["com.apple.finder"])
     XCTAssertEqual(app.terminateCount, 0)
+    XCTAssertEqual(app.metadataReads, 0)
     app.bundleIdentifier = "example.slack"
+    app.isUserFacing = false
     app.activationPolicy = .prohibited
-    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    blocker.update(profileID: UUID(), sessionID: "two", bundleIDs: ["example.slack"])
     XCTAssertEqual(app.terminateCount, 0)
+    app.isUserFacing = true
+    blocker.update(profileID: UUID(), sessionID: "three", bundleIDs: ["example.slack"])
+    XCTAssertEqual(app.terminateCount, 1)
+    app.activationPolicy = .accessory
+    blocker.consider(app)
+    XCTAssertEqual(app.terminateCount, 1)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+  }
+
+  func testUnselectedAppDoesNotReadBundleMetadata() {
+    let app = FakeApp()
+    let blocker = MacAppBlocker(runningApplications: { [app] })
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.other"])
+    XCTAssertEqual(app.metadataReads, 0)
   }
 
   func testAddingDuringLockPersistsAndRemovalIsRefused() throws {
@@ -420,6 +442,7 @@ final class MacAppBlockingTests: XCTestCase {
       let app = try makeBundle(
         in: root, name: name, identifier: identifier,
         flags: ["LSBackgroundOnly": background ? "1" : "0"])
+      if background { XCTAssertNil(MacAppSettingsModel.selectableBundle(at: app)) }
       model.addApplications(at: [app], to: id)
       XCTAssertNotNil(model.errorMessage)
       model.clearError()
