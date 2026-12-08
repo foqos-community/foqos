@@ -133,12 +133,6 @@ struct MacAppSelectionView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    if let lastEventMessage = model.lastEventMessage {
-      Text(lastEventMessage)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-    }
   }
 
   private var selectedProfile: MacAppProfile? {

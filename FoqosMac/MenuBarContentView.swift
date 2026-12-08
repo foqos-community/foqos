@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MenuBarContentView: View {
   @EnvironmentObject private var controller: FoqosMacController
+  @EnvironmentObject private var appSettings: MacAppSettingsModel
   @EnvironmentObject private var filterManager: FoqosFilterManager
   @EnvironmentObject private var loginItemController: FoqosLoginItemController
   @EnvironmentObject private var onboardingController: FoqosOnboardingWindowController
@@ -36,11 +37,15 @@ struct MenuBarContentView: View {
     }
   }
 
+  private var isBlockingAnything: Bool {
+    controller.isBlocking || appSettings.isEnforcing
+  }
+
   private var statusHeader: some View {
     HStack(alignment: .top, spacing: 10) {
-      Image(systemName: controller.isBlocking ? "hourglass.circle.fill" : "hourglass.circle")
+      Image(systemName: isBlockingAnything ? "hourglass.circle.fill" : "hourglass.circle")
         .font(.title)
-        .foregroundStyle(controller.isBlocking ? .blue : .secondary)
+        .foregroundStyle(isBlockingAnything ? .blue : .secondary)
 
       VStack(alignment: .leading, spacing: 3) {
         Text(statusTitle)
@@ -202,6 +207,10 @@ struct MenuBarContentView: View {
   }
 
   private var statusTitle: String {
+    if appSettings.isEnforcing {
+      return "\(controller.syncedRecord?.profileName ?? "Foqos") is active"
+    }
+
     if controller.isAllowModeActive {
       return "Allow mode isn't supported on Mac"
     }
