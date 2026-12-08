@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SwiftPublicSuffixList
 
@@ -36,7 +37,7 @@ struct FilterRules: Codable, Equatable {
     guard let components = URLComponents(string: candidate),
       ["http", "https"].contains(components.scheme), components.user == nil,
       components.password == nil, components.port == nil, components.query == nil,
-      components.fragment == nil, var host = URL(string: candidate)?.host?.lowercased()
+      components.fragment == nil, var host = components.url?.host?.lowercased()
     else { return nil }
 
     // An empty port is represented as nil by URLComponents, so check the authority too.
@@ -48,6 +49,8 @@ struct FilterRules: Codable, Equatable {
     while host.hasPrefix("www."), PublicSuffixList.isUnrestricted(String(host.dropFirst(4))) {
       host.removeFirst(4)
     }
+    var address = in_addr()
+    guard inet_aton(host, &address) == 0 else { return nil }
     let labels = host.split(separator: ".", omittingEmptySubsequences: false)
     let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-")
     guard host.utf8.count <= 253, labels.count >= 2,

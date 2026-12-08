@@ -55,6 +55,27 @@ final class FilterRulesTests: XCTestCase {
     XCTAssertEqual(FilterRules.normalize(rules.domains), rules.domains)
   }
 
+  func testRejectsAlternativeIPv4FormsButKeepsNumericLeadingDomains() {
+    for input in [
+      "0x7f.0.0.1", "0x7f.1", "0xC0.0xA8.0x00.0x01", "0177.0.0.1", "127.1",
+      "https://0x7f.1/path", "2130706433", "999.999.999.999",
+    ] {
+      let rules = FilterRules(isEnabled: true, domains: [input])
+      XCTAssertFalse(rules.isEnabled, input)
+      XCTAssertTrue(rules.domains.isEmpty, input)
+    }
+    XCTAssertEqual(
+      FilterRules.normalize(["0x7f.example", "3com.com"]), ["0x7f.example", "3com.com"])
+  }
+
+  func testURLParsingPreservesHostAndRejectsInvalidAuthority() {
+    XCTAssertEqual(FilterRules.normalize(["https://www.bücher.de/path"]), ["xn--bcher-kva.de"])
+    XCTAssertTrue(FilterRules.normalize(["https://user@example.com/path"]).isEmpty)
+    XCTAssertTrue(FilterRules.normalize(["https://example.com:/path"]).isEmpty)
+    XCTAssertTrue(FilterRules.normalize(["https://bad%zz.example/path"]).isEmpty)
+    XCTAssertEqual(FilterRules.normalize(["https://www.reddit.com/r/popular"]), ["reddit.com"])
+  }
+
   func testInvalidEntriesDisableRules() {
     let invalid = [
       "", "localhost", "-bad.example", "bad-.example", "bad..example", "bad_domain.example",
