@@ -46,11 +46,18 @@ struct TrackedWebFlows<Flow> {
 
   mutating func track(_ flow: Flow, name: String?, for id: UUID) {
     guard entries[id] != nil || entries.count < Self.maximumCount else { return }
-    entries[id] = Entry(flow: flow, name: name)
+    entries[id] = Entry(flow: flow, name: Self.observedName(name))
   }
 
   mutating func learn(_ name: String, for id: UUID) {
-    entries[id]?.name = name
+    entries[id]?.name = Self.observedName(name)
+  }
+
+  private static func observedName(_ name: String?) -> String? {
+    guard let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      return nil
+    }
+    return name
   }
 
   mutating func remove(_ id: UUID) {
@@ -64,8 +71,7 @@ struct TrackedWebFlows<Flow> {
   mutating func removeFlowsToClose(from old: FilterRules, to new: FilterRules) -> [Flow] {
     guard new.isEnabled && old != new else { return [] }
     let ids = entries.compactMap { id, entry -> UUID? in
-      guard let name = entry.name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      else {
+      guard let name = entry.name else {
         return old.isEnabled ? nil : id
       }
       return new.shouldBlock(name) && !(old.isEnabled && old.shouldBlock(name)) ? id : nil

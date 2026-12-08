@@ -25,6 +25,26 @@ final class TrackedWebFlowsTests: XCTestCase {
     }
   }
 
+  func testGivenBlankObservedNames_WhenRulesChange_ThenTheyBehaveAsUnknown() {
+    for old in [off, other] {
+      var flows = TrackedWebFlows<String>()
+      for (flow, name) in [("nil", nil), ("empty", ""), ("space", " \n ")] as [(String, String?)] {
+        flows.track(flow, name: name, for: UUID())
+      }
+      let learnedID = UUID()
+      flows.track("learned", name: "cdn.example", for: learnedID)
+      flows.learn(" \n ", for: learnedID)
+      flows.track("blocked", name: " WWW.Blocked.Example. ", for: UUID())
+      let expected: Set<String> =
+        old.isEnabled
+        ? ["blocked"]
+        : [
+          "nil", "empty", "space", "learned", "blocked",
+        ]
+      XCTAssertEqual(Set(flows.removeFlowsToClose(from: old, to: blocked)), expected)
+    }
+  }
+
   func testGivenSocketAlias_WhenSNILearned_ThenUsesSNIForSelection() {
     var flows = TrackedWebFlows<String>()
     let id = UUID()
