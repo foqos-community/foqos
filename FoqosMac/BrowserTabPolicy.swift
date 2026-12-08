@@ -51,15 +51,11 @@ final class BrowserTabPolicy: @unchecked Sendable {
   private var rules = FilterRules.disabled
 
   func update(_ rules: FilterRules) {
-    lock.lock()
-    defer { lock.unlock() }
-    self.rules = rules
+    lock.withLock { self.rules = rules }
   }
 
   var isEnabled: Bool {
-    lock.lock()
-    defer { lock.unlock() }
-    return rules.isEnabled
+    lock.withLock { rules.isEnabled }
   }
 
   func blockedHost(in address: String) -> String? {
@@ -67,9 +63,7 @@ final class BrowserTabPolicy: @unchecked Sendable {
       let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
       let host = url.host
     else { return nil }
-    lock.lock()
-    defer { lock.unlock() }
-    return rules.isEnabled && rules.shouldBlock(host) ? host : nil
+    return lock.withLock { rules.isEnabled && rules.shouldBlock(host) ? host : nil }
   }
 
   static func blockedPageURL(base: URL, host: String) -> URL? {

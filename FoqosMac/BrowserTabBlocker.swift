@@ -29,9 +29,14 @@ enum BrowserAccess: Equatable, Sendable {
   case failed(Int32)
 }
 
-private struct AppleEventTransport: BrowserTransport {
+struct AppleEventTransport: BrowserTransport {
   let pid: pid_t
   let launchDate: Date?
+  var dispatch:
+    (NSAppleEventDescriptor, NSAppleEventDescriptor.SendOptions, TimeInterval) throws ->
+      NSAppleEventDescriptor = {
+        try $0.sendEvent(options: $1, timeout: $2)
+      }
   private var target: NSAppleEventDescriptor { NSAppleEventDescriptor(processIdentifier: pid) }
 
   func windows(_ browser: SupportedBrowser) throws -> [NSAppleEventDescriptor] {
@@ -74,7 +79,7 @@ private struct AppleEventTransport: BrowserTransport {
     )
     event.setParam(object, forKeyword: keyDirectObject)
     if let value { event.setParam(value, forKeyword: keyAEData) }
-    let reply = try event.sendEvent(options: browserBackgroundSendOptions, timeout: 1)
+    let reply = try dispatch(event, browserBackgroundSendOptions, 1)
     if let error = reply.paramDescriptor(forKeyword: keyErrorNumber), error.int32Value != 0 {
       throw NSError(domain: NSOSStatusErrorDomain, code: Int(error.int32Value))
     }

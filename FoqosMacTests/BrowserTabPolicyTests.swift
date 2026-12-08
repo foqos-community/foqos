@@ -8,8 +8,11 @@ final class BrowserTabPolicyTests: XCTestCase {
 
   func testHostMatchingAndDisabledRules() {
     let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com", "xn--bcher-kva.example"]))
     XCTAssertEqual(policy.blockedHost(in: "https://old.reddit.com/r/x"), "old.reddit.com")
+    for address in ["https://xn--bcher-kva.example/path", "https://bücher.example/path"] {
+      XCTAssertEqual(policy.blockedHost(in: address), "xn--bcher-kva.example")
+    }
     for address in [
       "https://notreddit.com", "file:///Blocked.html#reddit.com", "about:blank", "https://",
       "http://example.com",
@@ -22,122 +25,107 @@ final class BrowserTabPolicyTests: XCTestCase {
 
   func testSweepRechecksNavigationAndPolicy() throws {
     let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com", "xn--bcher-kva.example"]))
     let fixture = FixtureTransport()
     fixture.addresses = [
       1: ["https://reddit.com/a", "https://reddit.com/a"],
-      2: ["https://reddit.com/a", "https://example.com"], 3: ["https://reddit.com/a"],
+      2: ["https://reddit.com/a", "https://reddit.com/b"],
+      3: ["https://reddit.com/a", "https://reddit.com/a"],
+      4: ["https://xn--bcher-kva.example/path", "https://xn--bcher-kva.example/path"],
+      5: ["https://bücher.example/path", "https://bücher.example/path"],
     ]
-    fixture.onRead = { tab in if tab == 3 { policy.update(.disabled) } }
-    try sweep(browser: browser, transport: fixture, policy: policy, page: page)
-    XCTAssertEqual(fixture.writes.count, 1)
-    let write = try XCTUnwrap(fixture.writes.first)
-    XCTAssertEqual(write.tab, 1)
-    XCTAssertEqual(URLComponents(string: write.address)?.fragment, "reddit.com")
-  }
-
-  func testVanishedTabDoesNotStopLaterWindow() throws {
-    let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
-    let fixture = FixtureTransport()
-    fixture.addresses = [2: ["https://reddit.com", "https://reddit.com"]]
-    try sweep(browser: browser, transport: fixture, policy: policy, page: page)
-    XCTAssertEqual(fixture.writes.count, 1)
-  }
-
-  func testChangedRulesPreventPendingWrite() throws {
-    let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
-    let fixture = FixtureTransport()
-    fixture.addresses = [1: ["https://reddit.com", "https://reddit.com"]]
-    var reads = 0
-    fixture.onRead = { _ in
-      reads += 1
-      if reads == 2 { policy.update(FilterRules(isEnabled: true, domains: ["other.example"])) }
+    fixture.onPrepare = { tab in
+      if tab == 3 { fixture.addresses[3] = ["https://reddit.com/b"] }
     }
     try sweep(browser: browser, transport: fixture, policy: policy, page: page)
-    XCTAssertTrue(fixture.writes.isEmpty)
-  }
-
-  func testRecoverableTabFailureDoesNotSkipLaterTab() throws {
-    let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
-    let fixture = FixtureTransport()
-    fixture.failures = [1: -1712]
-    fixture.addresses = [2: ["https://reddit.com", "https://reddit.com"]]
-    XCTAssertThrowsError(
-      try sweep(browser: browser, transport: fixture, policy: policy, page: page)
-    ) {
-      XCTAssertEqual(($0 as NSError).code, -1712)
+    XCTAssertEqual(fixture.writes.map(\.tab), [1, 4, 5])
+    for write in fixture.writes {
+      let components = try XCTUnwrap(URLComponents(string: write.address))
+      XCTAssertEqual(components.url?.deletingFragment, page)
+      XCTAssertEqual(components.fragment, write.tab == 1 ? "reddit.com" : "xn--bcher-kva.example")
     }
-    XCTAssertEqual(fixture.writes.map(\.tab), [2])
-  }
-
-  func testBackgroundEventsDoNotPromptForConsent() {
-    XCTAssertNotEqual(
-      browserBackgroundSendOptions.rawValue & UInt(kAEDoNotPromptForUserConsent), 0)
-    XCTAssertTrue(browserBackgroundSendOptions.contains(.neverInteract))
-  }
-
-  func testConsentRequiredStopsSweep() {
-    let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
-    let fixture = FixtureTransport()
-    fixture.failures = [1: Int(errAEEventWouldRequireUserConsent)]
-    fixture.addresses = [2: ["https://reddit.com", "https://reddit.com"]]
-    XCTAssertThrowsError(
-      try sweep(browser: browser, transport: fixture, policy: policy, page: page)
-    ) {
-      XCTAssertEqual(($0 as NSError).code, Int(errAEEventWouldRequireUserConsent))
-    }
-    XCTAssertTrue(fixture.writes.isEmpty)
-  }
-
-  func testLostPermissionStopsSweep() {
-    let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
-    let fixture = FixtureTransport()
-    fixture.failures = [1: -1743]
-    fixture.addresses = [2: ["https://reddit.com", "https://reddit.com"]]
-    XCTAssertThrowsError(
-      try sweep(browser: browser, transport: fixture, policy: policy, page: page)
-    ) {
-      XCTAssertEqual(($0 as NSError).code, -1743)
-    }
-    XCTAssertTrue(fixture.writes.isEmpty)
   }
 
   func testPolicyChangeDuringPreflightPreventsWrite() throws {
-    let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
-    let fixture = FixtureTransport()
-    fixture.addresses = [1: ["https://reddit.com", "https://reddit.com"]]
-    fixture.onPrepare = { policy.update(.disabled) }
-    try sweep(browser: browser, transport: fixture, policy: policy, page: page)
-    XCTAssertTrue(fixture.writes.isEmpty)
-  }
-
-  func testIDNAHostsMatchFilterAndRedirectUsingWireHost() throws {
-    let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["xn--bcher-kva.example"]))
-    for address in ["https://xn--bcher-kva.example/path", "https://bücher.example/path"] {
-      XCTAssertEqual(policy.blockedHost(in: address), "xn--bcher-kva.example")
+    for scenario in ["changedOnRead", "changedOnPrepare", "disabledOnPrepare"] {
+      let policy = BrowserTabPolicy()
+      policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
       let fixture = FixtureTransport()
-      fixture.addresses = [1: [address, address]]
+      fixture.addresses = [1: ["https://reddit.com", "https://reddit.com"]]
+      fixture.onPrepare = { _ in
+        if scenario == "changedOnPrepare" {
+          policy.update(FilterRules(isEnabled: true, domains: ["other.example"]))
+        } else if scenario == "disabledOnPrepare" {
+          policy.update(.disabled)
+        }
+      }
+      var reads = 0
+      fixture.onRead = { _ in
+        reads += 1
+        if scenario == "changedOnRead" && reads == 2 {
+          policy.update(FilterRules(isEnabled: true, domains: ["other.example"]))
+        }
+      }
       try sweep(browser: browser, transport: fixture, policy: policy, page: page)
-      let write = try XCTUnwrap(fixture.writes.first)
-      XCTAssertEqual(URLComponents(string: write.address)?.fragment, "xn--bcher-kva.example")
+      XCTAssertTrue(fixture.writes.isEmpty, scenario)
     }
   }
 
-  func testNavigationDuringPreflightDoesNotRedirect() throws {
-    let policy = BrowserTabPolicy()
-    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
-    let fixture = FixtureTransport()
-    fixture.addresses = [1: ["https://reddit.com", "https://reddit.com"]]
-    fixture.onPrepare = { fixture.addresses[1] = ["https://example.com"] }
-    try sweep(browser: browser, transport: fixture, policy: policy, page: page)
-    XCTAssertTrue(fixture.writes.isEmpty)
+  func testRecoverableTabFailureDoesNotSkipLaterTab() throws {
+    for code in [-1712, -1728] {
+      let policy = BrowserTabPolicy()
+      policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+      let fixture = FixtureTransport()
+      fixture.failures = [1: code]
+      fixture.addresses = [
+        2: ["https://reddit.com", "https://reddit.com"],
+        4: ["https://reddit.com", "https://reddit.com"],
+      ]
+      if code == -1728 {
+        try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+      } else {
+        XCTAssertThrowsError(
+          try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+        ) {
+          XCTAssertEqual(($0 as NSError).code, code)
+        }
+      }
+      XCTAssertEqual(fixture.writes.map(\.tab), [2, 4])
+    }
+  }
+
+  func testBackgroundEventsDoNotPromptForConsent() throws {
+    var observed: [NSAppleEventDescriptor.SendOptions] = []
+    let transport = AppleEventTransport(pid: 0, launchDate: nil) { _, options, _ in
+      observed.append(options)
+      return .null()
+    }
+    _ = try transport.windows(browser)
+    _ = try transport.tabs(browser, window: .null())
+    _ = try transport.address(browser, tab: .null())
+    try transport.setAddress("file:///fixture/Blocked.html", browser: browser, tab: .null())
+    XCTAssertEqual(observed.count, 4)
+    for options in observed {
+      XCTAssertNotEqual(options.rawValue & UInt(kAEDoNotPromptForUserConsent), 0)
+      XCTAssertTrue(options.contains(.neverInteract))
+      XCTAssertTrue(options.contains(.waitForReply))
+    }
+  }
+
+  func testConsentRequiredStopsSweep() {
+    for code in [Int(errAEEventWouldRequireUserConsent), -1743] {
+      let policy = BrowserTabPolicy()
+      policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+      let fixture = FixtureTransport()
+      fixture.failures = [1: code]
+      fixture.addresses = [2: ["https://reddit.com", "https://reddit.com"]]
+      XCTAssertThrowsError(
+        try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+      ) {
+        XCTAssertEqual(($0 as NSError).code, code)
+      }
+      XCTAssertTrue(fixture.writes.isEmpty)
+    }
   }
 
   func testBrowserTableMatchesSandboxEntitlements() throws {
@@ -179,13 +167,15 @@ private final class FixtureTransport: BrowserTransport {
   var addresses: [Int: [String]] = [:]
   var writes: [(tab: Int, address: String)] = []
   var failures: [Int: Int] = [:]
-  var onPrepare: (() -> Void)?
+  var onPrepare: ((Int) -> Void)?
+  var currentTab = 0
   var onRead: ((Int) -> Void)?
   func windows(_ browser: SupportedBrowser) throws -> [Int] { [0, 1] }
   func tabs(_ browser: SupportedBrowser, window: Int) throws -> [Int] {
-    window == 0 ? [1] : [2, 3]
+    window == 0 ? [1, 2, 3] : [4, 5]
   }
   func address(_ browser: SupportedBrowser, tab: Int) throws -> String? {
+    currentTab = tab
     onRead?(tab)
     if let code = failures[tab] { throw NSError(domain: NSOSStatusErrorDomain, code: code) }
     guard var values = addresses[tab], !values.isEmpty else {
@@ -195,8 +185,16 @@ private final class FixtureTransport: BrowserTransport {
     addresses[tab] = values
     return value
   }
-  func prepareWrite(_ browser: SupportedBrowser) throws { onPrepare?() }
+  func prepareWrite(_ browser: SupportedBrowser) throws { onPrepare?(currentTab) }
   func setAddress(_ address: String, browser: SupportedBrowser, tab: Int) throws {
     writes.append((tab: tab, address: address))
+  }
+}
+
+extension URL {
+  fileprivate var deletingFragment: URL? {
+    var components = URLComponents(url: self, resolvingAgainstBaseURL: false)
+    components?.fragment = nil
+    return components?.url
   }
 }
