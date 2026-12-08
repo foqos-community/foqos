@@ -75,6 +75,35 @@ final class MacAppBlockingTests: XCTestCase {
       .active)
   }
 
+  func testSelectedAppStillBlocksAfterBundleIDCasingChanges() {
+    let app = FakeApp()
+    app.bundleIdentifier = "com.example.chat"
+    let blocker = MacAppBlocker(runningApplications: { [app] })
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["com.Example.Chat"])
+    XCTAssertEqual(app.terminateCount, 1)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+  }
+
+  func testCaseEquivalentPickerIDsAreDeduplicatedAfterReloadAndRemovable() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let first = try makeBundle(in: root, name: "First", identifier: "com.Example.Chat")
+    let second = try makeBundle(in: root, name: "Second", identifier: "com.example.chat")
+    let suite = "foqos-test-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let id = UUID()
+    let model = MacAppSettingsModel(defaults: defaults)
+    model.observe(profileID: id, name: "Work")
+    model.addApplications(at: [first], to: id)
+    let reloaded = MacAppSettingsModel(defaults: defaults)
+    XCTAssertEqual(reloaded.selections[id]?.count, 1)
+    reloaded.addApplications(at: [second], to: id)
+    XCTAssertEqual(reloaded.selections[id]?.count, 1)
+    reloaded.removeApplication(bundleID: "com.example.chat", from: id)
+    XCTAssertEqual(MacAppSettingsModel(defaults: defaults).selections[id]?.count, 0)
+  }
+
   func testEnforcementAndCancellation() async {
     let app = FakeApp()
     var continuation: CheckedContinuation<Void, Error>?
