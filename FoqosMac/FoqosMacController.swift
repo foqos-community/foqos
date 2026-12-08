@@ -27,7 +27,7 @@ final class FoqosMacController: ObservableObject {
   }
 
   var isLocked: Bool {
-    MacQuitPolicy.isLocked(syncedRecord?.state)
+    MacQuitPolicy.isLocked(effectiveState)
   }
 
   var isBlocking: Bool { blockingDecision.rules.isEnabled }

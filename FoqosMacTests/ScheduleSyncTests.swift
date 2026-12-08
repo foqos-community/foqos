@@ -112,6 +112,16 @@ final class ScheduleSyncTests: XCTestCase {
       MacBlockingPolicy.effectiveState(for: phone(.paused, end: end), at: end), .inactive)
   }
 
+  func testQuitLockUsesResolvedScheduleAndExpires() {
+    let rules = schedules([entry(a, 9, 12)])
+    let during = MacBlockingPolicy.resolve(record: nil, schedules: rules, at: date(3, 10))
+    let ended = MacBlockingPolicy.resolve(record: nil, schedules: rules, at: date(3, 12))
+    XCTAssertTrue(
+      MacQuitPolicy.isLocked(MacBlockingPolicy.effectiveState(for: during.record, at: date(3, 10))))
+    XCTAssertFalse(
+      MacQuitPolicy.isLocked(MacBlockingPolicy.effectiveState(for: ended.record, at: date(3, 12))))
+  }
+
   func testTransitionsAndPhoneRecordRecovery() throws {
     let rules = schedules([entry(a, 9, 12), entry(b, 10, 11)])
     XCTAssertEqual(
