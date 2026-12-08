@@ -105,9 +105,16 @@ final class FoqosMacController: ObservableObject {
   }
 
   func quit() {
-    diagnostics.record(
-      "app.quit_requested", "Submitting disabled rules before quitting; completion is not awaited.")
-    filterManager.setRules(.disabled)
+    if MacBlockingPolicy.transitionDeadline(for: syncedRecord) != nil {
+      // The provider can resume only if the timed intent was already saved to preferences.
+      diagnostics.record(
+        "app.quit_requested", "Keeping the saved timed rules when quitting.")
+    } else {
+      diagnostics.record(
+        "app.quit_requested",
+        "Submitting disabled rules before quitting; completion is not awaited.")
+      filterManager.setRules(.disabled)
+    }
     NSApplication.shared.terminate(nil)
   }
 
