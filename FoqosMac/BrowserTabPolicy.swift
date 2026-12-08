@@ -94,26 +94,28 @@ func sweep<T: BrowserTransport>(
 
   for window in try transport.windows(browser) {
     guard policy.isEnabled else { break }
+    let tabs: [T.Reference]
     do {
-      let tabs = try transport.tabs(browser, window: window)
-      for tab in tabs {
-        guard policy.isEnabled else { break }
-        do {
-          guard let original = try transport.address(browser, tab: tab),
-            policy.blockedHost(in: original) != nil
-          else { continue }
-          try transport.prepareWrite(browser)
-          guard let current = try transport.address(browser, tab: tab), current == original,
-            let host = policy.blockedHost(in: current),
-            let destination = BrowserTabPolicy.blockedPageURL(base: page, host: host)
-          else { continue }
-          try transport.setAddress(destination.absoluteString, browser: browser, tab: tab)
-        } catch {
-          try record(error)
-        }
-      }
+      tabs = try transport.tabs(browser, window: window)
     } catch {
       try record(error)
+      continue
+    }
+    for tab in tabs {
+      guard policy.isEnabled else { break }
+      do {
+        guard let original = try transport.address(browser, tab: tab),
+          policy.blockedHost(in: original) != nil
+        else { continue }
+        try transport.prepareWrite(browser)
+        guard let current = try transport.address(browser, tab: tab), current == original,
+          let host = policy.blockedHost(in: current),
+          let destination = BrowserTabPolicy.blockedPageURL(base: page, host: host)
+        else { continue }
+        try transport.setAddress(destination.absoluteString, browser: browser, tab: tab)
+      } catch {
+        try record(error)
+      }
     }
   }
   if let firstFailure { throw firstFailure }
