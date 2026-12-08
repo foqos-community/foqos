@@ -38,10 +38,10 @@ final class FoqosMacController: ObservableObject {
 
   init(
     filterManager: FoqosFilterManager = FoqosFilterManager(),
-    tabBlocker: BrowserTabBlocker = BrowserTabBlocker()
+    tabBlocker: BrowserTabBlocker? = nil
   ) {
     self.filterManager = filterManager
-    self.tabBlocker = tabBlocker
+    self.tabBlocker = tabBlocker ?? BrowserTabBlocker()
 
     startObserving()
     refreshFromCloud(trigger: "app_launch")
