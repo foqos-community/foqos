@@ -292,12 +292,13 @@ struct MenuActionItem: View {
 
 #Preview {
   let filterManager = FoqosFilterManager()
+  let tabBlocker = BrowserTabBlocker()
   let onboardingController = FoqosOnboardingWindowController(filterManager: filterManager)
 
   MenuBarContentView()
-    .environmentObject(FoqosMacController(filterManager: filterManager))
+    .environmentObject(FoqosMacController(filterManager: filterManager, tabBlocker: tabBlocker))
     .environmentObject(filterManager)
     .environmentObject(onboardingController)
     .environmentObject(FoqosUpdaterController())
-    .environmentObject(BrowserTabBlocker())
+    .environmentObject(tabBlocker)
 }
