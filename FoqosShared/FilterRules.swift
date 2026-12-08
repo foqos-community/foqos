@@ -1,4 +1,5 @@
 import Foundation
+import SwiftPublicSuffixList
 
 struct FilterRules: Codable, Equatable {
   static let vendorConfigurationKey = "filterRules"
@@ -44,7 +45,9 @@ struct FilterRules: Codable, Equatable {
     guard !authority.contains(":") else { return nil }
     if host.hasPrefix("*.") { host.removeFirst(2) }
     while host.hasSuffix(".") { host.removeLast() }
-    while host.hasPrefix("www."), host.dropFirst(4).contains(".") { host.removeFirst(4) }
+    while host.hasPrefix("www."), PublicSuffixList.isUnrestricted(String(host.dropFirst(4))) {
+      host.removeFirst(4)
+    }
     let labels = host.split(separator: ".", omittingEmptySubsequences: false)
     let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-")
     guard host.utf8.count <= 253, labels.count >= 2,
