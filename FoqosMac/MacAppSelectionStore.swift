@@ -131,6 +131,8 @@ final class MacAppSettingsModel: ObservableObject {
 
   static func isSystemService(_ url: URL) -> Bool {
     let path = url.standardizedFileURL.path
+    let applications = "/System/Library/CoreServices/Applications"
+    if path == applications || path.hasPrefix(applications + "/") { return false }
     return path == "/System/Library" || path.hasPrefix("/System/Library/")
   }
 

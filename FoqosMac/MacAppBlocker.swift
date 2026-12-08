@@ -6,6 +6,7 @@ import Foundation
 protocol MacRunningApplication: AnyObject {
   var bundleIdentifier: String? { get }
   var processIdentifier: pid_t { get }
+  var launchDate: Date? { get }
   var isTerminated: Bool { get }
   var activationPolicy: NSApplication.ActivationPolicy { get }
   var applicationURL: URL? { get }
@@ -24,6 +25,16 @@ final class MacAppBlocker {
     return record?.profileId
   }
 
+  private struct ProcessIdentity: Hashable {
+    let pid: pid_t
+    let launchDate: Date?
+  }
+
+  private struct PendingQuit {
+    let app: any MacRunningApplication
+    let task: Task<Void, Never>
+  }
+
   typealias Sleep = () async throws -> Void
   private let runningApplications: () -> [any MacRunningApplication]
   private let sleep: Sleep
@@ -35,7 +46,7 @@ final class MacAppBlocker {
   private var profileID: UUID?
   private var sessionID: String?
   private var bundleIDs: Set<String> = []
-  private var pending: [ObjectIdentifier: Task<Void, Never>] = [:]
+  private var pending: [ProcessIdentity: PendingQuit] = [:]
 
   init(
     runningApplications: @escaping () -> [any MacRunningApplication],
@@ -70,12 +81,12 @@ final class MacAppBlocker {
 
   deinit {
     for token in observerTokens { center?.removeObserver(token) }
-    for task in pending.values { task.cancel() }
+    for quit in pending.values { quit.task.cancel() }
   }
 
   func update(profileID: UUID?, sessionID: String?, bundleIDs: Set<String>) {
     if self.profileID != profileID || self.sessionID != sessionID || self.bundleIDs != bundleIDs {
-      for task in pending.values { task.cancel() }
+      for quit in pending.values { quit.task.cancel() }
       pending.removeAll()
       self.profileID = profileID
       self.sessionID = sessionID
@@ -87,8 +98,17 @@ final class MacAppBlocker {
 
   func consider(_ app: any MacRunningApplication) {
     guard eligible(app) else { return }
-    let key = ObjectIdentifier(app)
-    guard pending[key] == nil else { return }
+    let key = ProcessIdentity(pid: app.processIdentifier, launchDate: app.launchDate)
+    for (identity, quit) in pending.filter({ $0.key.pid == key.pid }) {
+      if quit.app.isTerminated {
+        quit.task.cancel()
+        pending[identity] = nil
+      } else if identity.launchDate == key.launchDate || identity.launchDate == nil
+        || key.launchDate == nil
+      {
+        return
+      }
+    }
     let requested = app.terminate()
     let task = Task { @MainActor [weak self, app] in
       guard let self else { return }
@@ -106,9 +126,9 @@ final class MacAppBlocker {
       self.pending[key] = nil
       if self.eligible(app) { self.onFailure() }
     }
-    pending[key] = task
+    pending[key] = PendingQuit(app: app, task: task)
     if !requested && app.isTerminated {
-      pending[key]?.cancel()
+      pending[key]?.task.cancel()
       pending[key] = nil
     }
   }

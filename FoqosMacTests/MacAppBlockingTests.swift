@@ -6,6 +6,7 @@ final class MacAppBlockingTests: XCTestCase {
   final class FakeApp: MacRunningApplication {
     var bundleIdentifier: String? = "example.slack"
     var processIdentifier: pid_t = 42
+    var launchDate: Date? = Date(timeIntervalSince1970: 100)
     var isTerminated = false
     var activationPolicy: NSApplication.ActivationPolicy = .regular
     var applicationURL: URL? = URL(fileURLWithPath: "/Applications/Slack.app")
@@ -66,6 +67,54 @@ final class MacAppBlockingTests: XCTestCase {
     continuation?.resume()
     await Task.yield()
     XCTAssertEqual(app.forceCount, 0)
+  }
+
+  func testDistinctWrappersForSameProcessAreDeduplicated() {
+    for launchDate: Date? in [Date(timeIntervalSince1970: 123), nil] {
+      let first = FakeApp()
+      let second = FakeApp()
+      first.launchDate = launchDate
+      second.launchDate = launchDate
+      let blocker = MacAppBlocker(runningApplications: { [first] }, processID: 99)
+      blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+      blocker.consider(second)
+      XCTAssertEqual(first.terminateCount, 1)
+      XCTAssertEqual(second.terminateCount, 0)
+      blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+    }
+  }
+
+  func testReusedPIDDoesNotReceiveOldProcessWork() async {
+    let first = FakeApp()
+    let replacement = FakeApp()
+    first.launchDate = nil
+    replacement.launchDate = nil
+    let firstSleep = expectation(description: "first pending quit")
+    let secondSleep = expectation(description: "replacement pending quit")
+    var continuations: [CheckedContinuation<Void, Error>] = []
+    let blocker = MacAppBlocker(
+      runningApplications: { [first] }, processID: 99,
+      sleep: {
+        try await withCheckedThrowingContinuation { continuation in
+          continuations.append(continuation)
+          if continuations.count == 1 { firstSleep.fulfill() } else { secondSleep.fulfill() }
+        }
+      }
+    )
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    await fulfillment(of: [firstSleep], timeout: 1)
+    first.isTerminated = true
+    blocker.consider(replacement)
+    await fulfillment(of: [secondSleep], timeout: 1)
+    continuations[0].resume()
+    await Task.yield()
+    blocker.consider(replacement)
+    XCTAssertEqual(replacement.terminateCount, 1)
+    XCTAssertEqual(first.forceCount, 0)
+    XCTAssertEqual(replacement.forceCount, 0)
+    replacement.isTerminated = true
+    continuations[1].resume()
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
   }
 
   func testRunningAppIsForceQuitAfterGracePeriod() async {
@@ -246,6 +295,23 @@ final class MacAppBlockingTests: XCTestCase {
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
     XCTAssertEqual(app.terminateCount, 1)
     blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+  }
+
+  func testCoreServicesApplicationsAreAllowedButServicesRemainProtected() {
+    let applications = URL(
+      fileURLWithPath: "/System/Library/CoreServices/Applications/DVD Player.app")
+    let service = URL(fileURLWithPath: "/System/Library/CoreServices/Example.app")
+    XCTAssertFalse(MacAppSettingsModel.isSystemService(applications))
+    XCTAssertTrue(MacAppSettingsModel.isSystemService(service))
+    let app = FakeApp()
+    app.applicationURL = applications
+    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 99)
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    XCTAssertEqual(app.terminateCount, 1)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+    app.bundleIdentifier = "com.apple.finder"
+    blocker.update(profileID: UUID(), sessionID: "two", bundleIDs: ["com.apple.finder"])
+    XCTAssertEqual(app.terminateCount, 1)
   }
 
   func testProtectedAndNonRegularAppsAreNeverTerminated() {
