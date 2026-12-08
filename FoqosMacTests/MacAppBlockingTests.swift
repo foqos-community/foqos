@@ -304,7 +304,8 @@ final class MacAppBlockingTests: XCTestCase {
     XCTAssertFalse(MacAppSettingsModel.isSystemService(applications))
     XCTAssertTrue(MacAppSettingsModel.isSystemService(service))
     let app = FakeApp()
-    app.applicationURL = applications
+    app.applicationURL = applications.deletingLastPathComponent()
+      .appendingPathComponent("Fixture-\(UUID().uuidString).app")
     let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 99)
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
     XCTAssertEqual(app.terminateCount, 1)
