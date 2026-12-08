@@ -35,9 +35,9 @@ enum MacBlockingPolicy {
     }
     let expiredEnd = record?.scheduledEndsAt.flatMap { $0 <= now ? $0 : nil }
     let cutoff = [record?.stoppedAt, expiredEnd].compactMap { $0 }.max()
-    let occurrence = schedules?.current(at: now, after: cutoff)
-    let nextStart = schedules?.occurrences(around: now, after: cutoff)
-      .map(\.start).filter { $0 > now }.min()
+    let occurrences = schedules?.occurrences(around: now, after: cutoff) ?? []
+    let occurrence = ScheduleSyncRecord.current(in: occurrences, at: now)
+    let nextStart = occurrences.lazy.map(\.start).filter { $0 > now }.min()
     guard let occurrence else {
       return Resolution(record: record, isMacScheduleActive: false, nextTransition: nextStart)
     }

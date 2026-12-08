@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F01200062FD0000400000001 /* Schedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01200082FD0000400000001 /* Schedule.swift */; };
+		F01200072FD0000400000001 /* Schedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01200082FD0000400000001 /* Schedule.swift */; };
 		F01200012FD0000400000001 /* ScheduleSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01200052FD0000400000001 /* ScheduleSyncRecord.swift */; };
 		F01200022FD0000400000001 /* ScheduleSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01200052FD0000400000001 /* ScheduleSyncRecord.swift */; };
 		F01200032FD0000400000001 /* ScheduleSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01200052FD0000400000001 /* ScheduleSyncRecord.swift */; };
@@ -134,6 +136,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F01200082FD0000400000001 /* Schedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Schedule.swift; path = Foqos/Models/Schedule.swift; sourceTree = SOURCE_ROOT; };
 		F01200052FD0000400000001 /* ScheduleSyncRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleSyncRecord.swift; sourceTree = "<group>"; };
 		8017130A2DE6C78C00B77FE1 /* FoqosDeviceMonitor.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FoqosDeviceMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		801B20952CB363A10073E9E2 /* foqos.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = foqos.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -562,6 +565,7 @@
 				F0A300022F80000300000001 /* ActiveProfileSyncRecord.swift */,
 				F0F400032FD0000400000001 /* MacBlockingPolicy.swift */,
 				F01200052FD0000400000001 /* ScheduleSyncRecord.swift */,
+				F01200082FD0000400000001 /* Schedule.swift */,
 				F0A400012F80000400000001 /* Assets.xcassets */,
 				F0A400032F80000400000001 /* foqos-icon.icon */,
 			);
@@ -1024,6 +1028,7 @@
 				F0A300052F80000300000001 /* FilterRules.swift in Sources */,
 				F0A300072F80000300000001 /* ActiveProfileSyncRecord.swift in Sources */,
 				F01200032FD0000400000001 /* ScheduleSyncRecord.swift in Sources */,
+				F01200062FD0000400000001 /* Schedule.swift in Sources */,
 				F0F400012FD0000400000001 /* MacBlockingPolicy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1046,6 +1051,7 @@
 				F0F200032FD0000200000001 /* FoqosMac/MacQuitPolicy.swift in Sources */,
 				F0F100052FD0000100000001 /* ActiveProfileSyncRecord.swift in Sources */,
 				F01200042FD0000400000001 /* ScheduleSyncRecord.swift in Sources */,
+				F01200072FD0000400000001 /* Schedule.swift in Sources */,
 				F0F400022FD0000400000001 /* MacBlockingPolicy.swift in Sources */,
 				F0E100022FC0000100000001 /* FilterExtensionBundleLocator.swift in Sources */,
 				F0D100022FB0000100000001 /* FilterExtensionVersionPolicy.swift in Sources */,

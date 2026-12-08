@@ -22,16 +22,9 @@ struct ScheduleSyncRecord: Codable, Equatable {
     }
 
     func endDate(for start: Date, calendar: Calendar) -> Date? {
-      let startMinutes = startHour * 60 + startMinute
-      let endMinutes = endHour * 60 + endMinute
-      let sessionMinutes =
-        calendar.component(.hour, from: start) * 60
-        + calendar.component(.minute, from: start)
-      let tomorrow = endMinutes <= startMinutes && sessionMinutes >= startMinutes
-      guard let day = calendar.date(byAdding: .day, value: tomorrow ? 1 : 0, to: start) else {
-        return nil
-      }
-      return calendar.date(bySettingHour: endHour, minute: endMinute, second: 0, of: day)
+      ScheduleDateMath.endDate(
+        for: start, startHour: startHour, startMinute: startMinute, endHour: endHour,
+        endMinute: endMinute, calendar: calendar)
     }
   }
 
@@ -47,7 +40,8 @@ struct ScheduleSyncRecord: Codable, Equatable {
 
   init(timeZoneIdentifier: String, entries: [Entry]) {
     self.timeZoneIdentifier = timeZoneIdentifier
-    self.entries = entries
+    self.entries = entries.filter(\.isValid)
+    self.invalidEntryCount = entries.count - self.entries.count
   }
 
   private enum CodingKeys: String, CodingKey { case timeZoneIdentifier, entries }
@@ -69,7 +63,7 @@ struct ScheduleSyncRecord: Codable, Equatable {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone
     let today = calendar.startOfDay(for: now)
-    return entries.filter(\.isValid).flatMap { entry in
+    return entries.flatMap { entry in
       (-1...8).compactMap { offset -> Occurrence? in
         guard let day = calendar.date(byAdding: .day, value: offset, to: today),
           entry.weekdays.contains(calendar.component(.weekday, from: day)),
@@ -84,12 +78,16 @@ struct ScheduleSyncRecord: Codable, Equatable {
     }
   }
 
-  func current(at now: Date, after cutoff: Date?) -> Occurrence? {
-    let latest = occurrences(around: now, after: cutoff).filter { $0.start <= now }.sorted {
-      if $0.start != $1.start { return $0.start > $1.start }
-      return $0.entry.profileId.uuidString < $1.entry.profileId.uuidString
-    }.first
+  static func current(in occurrences: [Occurrence], at now: Date) -> Occurrence? {
+    let latest = occurrences.filter { $0.start <= now }.max {
+      if $0.start != $1.start { return $0.start < $1.start }
+      return $0.entry.profileId.uuidString > $1.entry.profileId.uuidString
+    }
     guard let latest, now < latest.end else { return nil }
     return latest
+  }
+
+  func current(at now: Date, after cutoff: Date?) -> Occurrence? {
+    Self.current(in: occurrences(around: now, after: cutoff), at: now)
   }
 }

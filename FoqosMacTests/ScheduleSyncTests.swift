@@ -147,15 +147,16 @@ final class ScheduleSyncTests: XCTestCase {
   func testInvalidEntriesAndUnknownZone() throws {
     let valid = entry(a, 9, 12)
     let invalid = entry(b, 25, 12)
-    let data = try JSONEncoder().encode(schedules([valid, invalid]))
-    let decoded = try JSONDecoder().decode(ScheduleSyncRecord.self, from: data)
-    XCTAssertEqual(decoded.entries, [valid])
-    XCTAssertEqual(decoded.invalidEntryCount, 1)
+    let constructed = schedules([valid, invalid])
+    XCTAssertEqual(constructed.entries, [valid])
+    XCTAssertEqual(constructed.invalidEntryCount, 1)
     let encoded = try JSONEncoder().encode(schedules([valid]))
     var json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
     let original = try XCTUnwrap((json["entries"] as? [[String: Any]])?.first)
     var brokenEntries: [[String: Any]] = []
-    for (key, value) in [("startMinute", 60), ("endHour", -1), ("endMinute", -1)] {
+    for (key, value) in [
+      ("startHour", 25), ("startMinute", 60), ("endHour", -1), ("endMinute", -1),
+    ] {
       var broken = original
       broken[key] = value
       brokenEntries.append(broken)
@@ -172,7 +173,7 @@ final class ScheduleSyncTests: XCTestCase {
     let partial = try JSONDecoder().decode(
       ScheduleSyncRecord.self, from: JSONSerialization.data(withJSONObject: json))
     XCTAssertEqual(partial.entries, [valid])
-    XCTAssertEqual(partial.invalidEntryCount, 6)
+    XCTAssertEqual(partial.invalidEntryCount, 7)
     XCTAssertNil(
       ScheduleSyncRecord(timeZoneIdentifier: "invalid", entries: [valid]).current(
         at: date(3, 10), after: nil))
