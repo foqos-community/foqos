@@ -102,6 +102,31 @@ final class MacAppBlockingTests: XCTestCase {
     XCTAssertEqual(reloaded.selections[id]?.count, 1)
     reloaded.removeApplication(bundleID: "com.example.chat", from: id)
     XCTAssertEqual(MacAppSettingsModel(defaults: defaults).selections[id]?.count, 0)
+
+    let otherID = UUID()
+    let legacy: [String: Any] = [
+      "version": 1,
+      "profiles": [
+        ["id": id.uuidString, "name": "Work"], ["id": otherID.uuidString, "name": "Home"],
+      ],
+      "selections": [
+        id.uuidString,
+        [
+          ["bundleID": "com.Example.Chat", "name": "Original"],
+          ["bundleID": "COM.EXAMPLE.CHAT", "name": "Duplicate"],
+        ],
+        otherID.uuidString, [["bundleID": "COM.EXAMPLE.CHAT", "name": "Home app"]],
+      ],
+    ]
+    defaults.set(
+      try JSONSerialization.data(withJSONObject: legacy), forKey: MacAppSettingsModel.storageKey)
+    let restored = MacAppSettingsModel(defaults: defaults)
+    XCTAssertEqual(restored.selections[id]?.map(\.name), ["Original"])
+    XCTAssertEqual(restored.selections[otherID]?.map(\.name), ["Home app"])
+    restored.removeApplication(bundleID: "com.example.chat", from: id)
+    let afterRemoval = MacAppSettingsModel(defaults: defaults)
+    XCTAssertEqual(afterRemoval.selections[id]?.count, 0)
+    XCTAssertEqual(afterRemoval.selections[otherID]?.map(\.name), ["Home app"])
   }
 
   func testEnforcementAndCancellation() async {
