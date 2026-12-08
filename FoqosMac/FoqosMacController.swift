@@ -41,8 +41,9 @@ final class FoqosMacController: ObservableObject {
 
   init(
     filterManager: FoqosFilterManager = FoqosFilterManager(),
-    appSettings: MacAppSettingsModel = MacAppSettingsModel()
+    appSettings: MacAppSettingsModel? = nil
   ) {
+    let appSettings = appSettings ?? MacAppSettingsModel()
     self.filterManager = filterManager
     self.appSettings = appSettings
     self.appBlocker = MacAppBlocker(
