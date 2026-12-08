@@ -233,7 +233,7 @@ struct MenuBarContentView: View {
   private var lockedQuitDetail: String {
     if controller.isMacScheduleActive, let end = controller.effectiveRecord?.scheduledEndsAt {
       let time = end.formatted(date: .omitted, time: .shortened)
-      return "Scheduled block ends at \(time), or end it on your iPhone."
+      return "Scheduled block ends at \(time)."
     }
     return "End the session on your iPhone to quit Foqos."
   }
