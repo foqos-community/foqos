@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 @MainActor
@@ -91,9 +92,27 @@ final class FoqosOnboardingWindowController: NSObject, ObservableObject, NSWindo
   }
 
   private func completeOnboarding() {
-    // Only the first completion turns on Open at Login, so reopening setup keeps an opt-out.
-    if !isCompleted {
-      loginItemController.completeFirstSetup()
+    if let warning = loginItemController.completeFirstSetup(isCompleted: isCompleted) {
+      let alert = NSAlert()
+      alert.messageText = "Open at Login Is Not Enabled"
+      switch warning {
+      case .approval:
+        alert.informativeText =
+          "Approve Foqos in Login Items so it can open after a restart. You can continue setup now."
+        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: "Open Login Items Settings")
+      case .failure(let message):
+        alert.informativeText =
+          "Open at Login could not be enabled: \(message)\n\nYou can change it from the Foqos menu."
+        alert.addButton(withTitle: "Continue")
+      case .unavailable:
+        alert.informativeText =
+          "Foqos may miss iPhone updates after a restart. You can change Open at Login from the Foqos menu."
+        alert.addButton(withTitle: "Continue")
+      }
+      if alert.runModal() == .alertSecondButtonReturn, warning == .approval {
+        SMAppService.openSystemSettingsLoginItems()
+      }
     }
     MacDiagnostics.shared.record(
       "onboarding.completed", "User completed onboarding with the filter enabled.")

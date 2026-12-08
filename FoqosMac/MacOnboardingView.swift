@@ -189,7 +189,7 @@ struct MacOnboardingView: View {
       guard filterManager.status == .enabled else {
         return nil
       }
-      return "Complete turns this on so Foqos receives iPhone updates after a restart."
+      return "Complete requests Open at Login so Foqos can receive iPhone updates after a restart."
     }
   }
 

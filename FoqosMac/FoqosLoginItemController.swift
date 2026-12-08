@@ -5,6 +5,12 @@ import ServiceManagement
 /// back from ServiceManagement, never inferred from what the user asked for.
 @MainActor
 final class FoqosLoginItemController: ObservableObject {
+  enum SetupWarning: Equatable {
+    case approval
+    case failure(String)
+    case unavailable
+  }
+
   struct Service {
     var status: () -> SMAppService.Status
     var register: () throws -> Void
@@ -64,9 +70,16 @@ final class FoqosLoginItemController: ObservableObject {
     updateDiagnosticState()
   }
 
-  func completeFirstSetup() {
-    guard !hasExplicitOptOut, !isRequested else { return }
-    updateEnabled(true)
+  @discardableResult
+  func completeFirstSetup(isCompleted: Bool = false) -> SetupWarning? {
+    guard !isCompleted, !hasExplicitOptOut else { return nil }
+    if !isRequested {
+      updateEnabled(true)
+    }
+    if status == .enabled { return nil }
+    if let errorMessage { return .failure(errorMessage) }
+    if status == .requiresApproval { return .approval }
+    return .unavailable
   }
 
   func setEnabled(_ enabled: Bool) {

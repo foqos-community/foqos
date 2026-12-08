@@ -148,6 +148,40 @@ final class FoqosLoginItemControllerTests: XCTestCase {
     XCTAssertEqual(controller.status, .notRegistered)
   }
 
+  func testGivenFirstSetup_WhenRegistrationSucceeds_ThenNoWarning() {
+    let fake = FakeService()
+    XCTAssertNil(makeController(fake).completeFirstSetup())
+    XCTAssertEqual(fake.status, .enabled)
+  }
+
+  func testGivenFirstSetup_WhenRegistrationFails_ThenWarningIsReturned() {
+    let fake = FakeService()
+    fake.error = NSError(domain: "fixture", code: 1)
+    guard case .failure = makeController(fake).completeFirstSetup() else {
+      return XCTFail("Expected registration failure warning")
+    }
+  }
+
+  func testGivenFirstSetup_WhenApprovalRequired_ThenWarningIsReturned() {
+    let fake = FakeService()
+    fake.statusAfterRegister = .requiresApproval
+    XCTAssertEqual(makeController(fake).completeFirstSetup(), .approval)
+  }
+
+  func testGivenExplicitOptOut_WhenSetupCompleted_ThenNoWarningOrRegistration() {
+    let fake = FakeService()
+    let controller = makeController(fake)
+    controller.setEnabled(false)
+    XCTAssertNil(controller.completeFirstSetup())
+    XCTAssertEqual(fake.registerCount, 0)
+  }
+
+  func testGivenReopenedSetup_WhenCompleted_ThenNoWarningOrRegistration() {
+    let fake = FakeService()
+    XCTAssertNil(makeController(fake).completeFirstSetup(isCompleted: true))
+    XCTAssertEqual(fake.registerCount, 0)
+  }
+
   private func makeController(_ fake: FakeService, diagnostics: MacDiagnostics? = nil)
     -> FoqosLoginItemController
   {
