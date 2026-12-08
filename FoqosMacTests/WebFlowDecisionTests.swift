@@ -16,10 +16,16 @@ final class WebFlowDecisionTests: XCTestCase {
     XCTAssertEqual(decision(nil, port: "443", protocol: IPPROTO_TCP), .inspectData)
   }
 
-  func testUDP443UsesSocketHostname() {
-    XCTAssertEqual(decision("www.blocked.example", port: "443", protocol: IPPROTO_UDP), .drop)
-    XCTAssertEqual(decision("cdn.example", port: "443", protocol: IPPROTO_UDP), .allow)
-    XCTAssertEqual(decision(nil, port: "443", protocol: IPPROTO_UDP), .drop)
+  func testUDPWebPortsUseSocketHostname() {
+    for port in ["443", "8443"] {
+      XCTAssertEqual(decision("www.blocked.example", port: port, protocol: IPPROTO_UDP), .drop)
+      XCTAssertEqual(decision("cdn.example", port: port, protocol: IPPROTO_UDP), .allow)
+      XCTAssertEqual(decision(nil, port: port, protocol: IPPROTO_UDP), .drop)
+      let paused = FilterRules(isEnabled: false, domains: ["blocked.example"])
+      XCTAssertEqual(
+        WebFlowDecision.evaluate(
+          hostname: nil, port: port, socketProtocol: IPPROTO_UDP, rules: paused), .allow)
+    }
   }
 
   func testHTTPUsesSocketHostname() {
@@ -32,7 +38,7 @@ final class WebFlowDecisionTests: XCTestCase {
     for port in ["80", "443", "8080", "8443"] {
       XCTAssertEqual(decision("cdn.example", port: port, protocol: IPPROTO_TCP), .inspectData)
       XCTAssertEqual(decision("blocked.example", port: port, protocol: IPPROTO_TCP), .drop)
-      if port != "443" {
+      if port == "80" || port == "8080" {
         XCTAssertEqual(decision(nil, port: port, protocol: IPPROTO_UDP), .allow)
       }
     }

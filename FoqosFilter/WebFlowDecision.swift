@@ -24,7 +24,7 @@ enum WebFlowDecision: Equatable {
     case IPPROTO_TCP:
       // Socket metadata can name a CDN while the TLS handshake names the requested site.
       return .inspectData
-    case IPPROTO_UDP where port == "443" && hostname == nil && rules.isEnabled:
+    case IPPROTO_UDP where (port == "443" || port == "8443") && hostname == nil && rules.isEnabled:
       return .drop
     default:
       return .allow
