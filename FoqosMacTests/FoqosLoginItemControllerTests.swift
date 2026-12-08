@@ -225,14 +225,14 @@ final class FoqosLoginItemControllerTests: XCTestCase {
       entries.contains { $0.event == "login_item.update_failed" && $0.fields["errorCode"] == "11" })
   }
 
-  func testGivenFailedCancellation_WhenRecreatedAndSetupCompletes_ThenWarnsWithoutRegistering() {
+  func testGivenFailedCancellation_WhenRecreatedAndSetupCompletes_ThenReflectsStatusWithoutWriting() {
     for status: SMAppService.Status in [.requiresApproval, .enabled] {
       let fake = FakeService()
       fake.status = status
       fake.error = NSError(domain: "fixture", code: 1)
-      makeController(fake).setEnabled(false)
+      XCTAssertNotNil(makeController(fake).setEnabled(false))
       let controller = makeController(fake)
-      XCTAssertEqual(controller.completeFirstSetup(), .cancellation)
+      XCTAssertEqual(controller.completeFirstSetup(), status == .enabled ? nil : .approval)
       XCTAssertEqual(fake.registerCount, 0)
       XCTAssertEqual(fake.unregisterCount, 1)
     }
@@ -252,6 +252,31 @@ final class FoqosLoginItemControllerTests: XCTestCase {
     let fake = FakeService()
     fake.statusAfterRegister = .notRegistered
     XCTAssertNotNil(makeController(fake).setEnabled(true))
+  }
+
+  func testGivenSuccessfulOffThenExternalOn_WhenSetupCompletes_ThenReflectsEnabled() {
+    let fake = FakeService()
+    fake.status = .enabled
+    XCTAssertNil(makeController(fake).setEnabled(false))
+    fake.status = .enabled
+    let controller = makeController(fake)
+    XCTAssertNil(controller.completeFirstSetup())
+    XCTAssertEqual(controller.status, .enabled)
+    XCTAssertEqual(fake.registerCount, 0)
+    XCTAssertEqual(fake.unregisterCount, 1)
+  }
+
+  func testGivenFailedCancelThenExternalApproval_WhenSetupCompletes_ThenReflectsEnabled() {
+    let fake = FakeService()
+    fake.status = .requiresApproval
+    fake.error = NSError(domain: "fixture", code: 1)
+    XCTAssertNotNil(makeController(fake).setEnabled(false))
+    fake.status = .enabled
+    let controller = makeController(fake)
+    XCTAssertNil(controller.completeFirstSetup())
+    XCTAssertEqual(controller.status, .enabled)
+    XCTAssertEqual(fake.registerCount, 0)
+    XCTAssertEqual(fake.unregisterCount, 1)
   }
 
   private func makeController(_ fake: FakeService, diagnostics: MacDiagnostics? = nil)

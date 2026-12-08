@@ -67,18 +67,17 @@ final class FoqosLoginItemController: ObservableObject {
     refresh()
     if skip {
       _ = setEnabled(false)
+      if isRequested { return .cancellation }
+      return status == .notRegistered ? nil : .unavailable
     } else if !hasExplicitOptOut && !isRequested {
       let error = updateEnabled(true)
       if status == .enabled { return nil }
       if status == .requiresApproval { return .approval }
       if let error { return .failure(error) }
     }
-    if hasExplicitOptOut {
-      if isRequested { return .cancellation }
-      return status == .notRegistered ? nil : .unavailable
-    }
     if status == .enabled { return nil }
     if status == .requiresApproval { return .approval }
+    if hasExplicitOptOut && status == .notRegistered { return nil }
     return .unavailable
   }
 

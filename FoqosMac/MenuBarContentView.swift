@@ -78,7 +78,7 @@ struct MenuBarContentView: View {
           .font(.caption)
 
           Button("Cancel Open at Login Request") {
-            loginError = loginItemController.setEnabled(false)
+            setLoginEnabled(false)
           }
           .buttonStyle(.link)
           .font(.caption)
@@ -151,7 +151,7 @@ struct MenuBarContentView: View {
           isOn: Binding(
             get: { loginItemController.status == .enabled },
             set: { enabled in
-              loginError = loginItemController.setEnabled(enabled)
+              setLoginEnabled(enabled)
               if enabled && loginItemController.status == .requiresApproval {
                 SMAppService.openSystemSettingsLoginItems()
               }
@@ -191,10 +191,6 @@ struct MenuBarContentView: View {
   }
 
   private var loginItemWarning: String? {
-    if loginItemController.hasExplicitOptOut && loginItemController.isRequested {
-      return "Foqos may still open at login. Turn it off in Login Items Settings."
-    }
-
     switch loginItemController.status {
     case .enabled:
       return nil
@@ -202,6 +198,13 @@ struct MenuBarContentView: View {
       return "Approve Foqos in Login Items so it opens after a restart."
     default:
       return "Foqos won't open after a restart, so it can miss iPhone updates."
+    }
+  }
+
+  private func setLoginEnabled(_ enabled: Bool) {
+    loginError = loginItemController.setEnabled(enabled)
+    if !enabled && loginError != nil && loginItemController.isRequested {
+      loginError = "Foqos may still open at login. Turn it off in Login Items Settings or try again from the Foqos menu."
     }
   }
 
