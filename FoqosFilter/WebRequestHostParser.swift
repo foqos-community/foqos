@@ -20,12 +20,12 @@ enum WebRequestHostParser {
     else { return .notClientHello }
 
     let parts = line.split(separator: " ", omittingEmptySubsequences: false)
+    let message = CFHTTPMessageCreateEmpty(nil, true).takeRetainedValue()
     guard parts.count == 3, !parts[0].isEmpty,
       parts[2] == "HTTP/1.0" || parts[2] == "HTTP/1.1",
-      let message = CFHTTPMessageCreateEmpty(nil, true)?.takeRetainedValue(),
       header.withUnsafeBytes({ bytes in
-        CFHTTPMessageAppendBytes(
-          message, bytes.bindMemory(to: UInt8.self).baseAddress, header.count)
+        guard let base = bytes.bindMemory(to: UInt8.self).baseAddress else { return false }
+        return CFHTTPMessageAppendBytes(message, base, header.count)
       }), CFHTTPMessageIsHeaderComplete(message)
     else { return .notClientHello }
 
