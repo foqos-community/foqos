@@ -37,6 +37,36 @@ final class WebRequestHostParserTests: XCTestCase {
     XCTAssertEqual(host, "blocked.example")
   }
 
+  func testConnectUsesTunnelAuthorityInsteadOfHostHeader() {
+    for port in [443, 8443] {
+      let request = Data(
+        "CONNECT Blocked.Example:\(port) HTTP/1.1\r\nHost: cdn.example\r\n\r\n".utf8)
+      for length in 0..<request.count {
+        guard case .needMoreData = WebRequestHostParser.parse(request.prefix(length)) else {
+          XCTFail("Expected more data at \(length)")
+          continue
+        }
+      }
+      guard case .hostname(let host) = WebRequestHostParser.parse(request) else {
+        XCTFail("Expected CONNECT host")
+        continue
+      }
+      XCTAssertTrue(FilterRules(isEnabled: true, domains: ["blocked.example"]).shouldBlock(host))
+    }
+  }
+
+  func testRejectsNonHTTPAsSoonAsRequestLineCompletes() {
+    for line in ["SSH-2.0-OpenSSH_9.0\r\n", "GET / HTTP/2.0\r\n", "GET /\r\n"] {
+      guard case .notClientHello = WebRequestHostParser.parse(Data(line.utf8)) else {
+        XCTFail("Expected non-HTTP request line to be released")
+        continue
+      }
+    }
+    guard case .needMoreData = WebRequestHostParser.parse(Data("GET / HTTP/1.1\r\n".utf8)) else {
+      return XCTFail("Expected a valid request line to wait for headers")
+    }
+  }
+
   func testWaitsForCompleteHeaderAndIgnoresBinaryBody() {
     let request = Data("GET / HTTP/1.1\r\nHost: blocked.example\r\n\r\n".utf8)
     for length in 0..<request.count {
@@ -61,7 +91,7 @@ final class WebRequestHostParserTests: XCTestCase {
       "GET / HTTP/2.0\r\nHost: blocked.example\r\n\r\n",
       "GET / HTTP/1.1\r\nHost: user@blocked.example\r\n\r\n",
       "GET / HTTP/1.1\r\nHost: blocked.example/path\r\n\r\n",
-      "CONNECT blocked.example:443 HTTP/1.1\r\nHost: blocked.example\r\n\r\n",
+      "CONNECT blocked.example HTTP/1.1\r\nHost: blocked.example\r\n\r\n",
     ]
     for request in requests {
       guard case .notClientHello = WebRequestHostParser.parse(Data(request.utf8)) else {
