@@ -24,6 +24,7 @@ struct ActiveProfileSyncRecord: Codable, Equatable {
   let endsAt: Date?
   let pauseEndsAt: Date?
   let breakEndsAt: Date?
+  let scheduledStartsAt: Date?
   let scheduledEndsAt: Date?
   let stoppedAt: Date?
   let updatedAt: Date
@@ -37,7 +38,7 @@ struct ActiveProfileSyncRecord: Codable, Equatable {
     state: State,
     updatedAt: Date,
     endsAt: Date? = nil, pauseEndsAt: Date? = nil, breakEndsAt: Date? = nil,
-    scheduledEndsAt: Date? = nil, stoppedAt: Date? = nil
+    scheduledEndsAt: Date? = nil, stoppedAt: Date? = nil, scheduledStartsAt: Date? = nil
   ) {
     self.profileId = profileId
     self.profileName = profileName
@@ -48,6 +49,7 @@ struct ActiveProfileSyncRecord: Codable, Equatable {
     self.endsAt = endsAt
     self.pauseEndsAt = pauseEndsAt
     self.breakEndsAt = breakEndsAt
+    self.scheduledStartsAt = scheduledStartsAt
     self.scheduledEndsAt = scheduledEndsAt
     self.stoppedAt = stoppedAt
     self.updatedAt = updatedAt
@@ -64,6 +66,7 @@ struct ActiveProfileSyncRecord: Codable, Equatable {
     endsAt = try container.decodeIfPresent(Date.self, forKey: .endsAt)
     pauseEndsAt = try container.decodeIfPresent(Date.self, forKey: .pauseEndsAt)
     breakEndsAt = try container.decodeIfPresent(Date.self, forKey: .breakEndsAt)
+    scheduledStartsAt = try container.decodeIfPresent(Date.self, forKey: .scheduledStartsAt)
     scheduledEndsAt = try container.decodeIfPresent(Date.self, forKey: .scheduledEndsAt)
     stoppedAt = try container.decodeIfPresent(Date.self, forKey: .stoppedAt)
     updatedAt = try container.decode(Date.self, forKey: .updatedAt)

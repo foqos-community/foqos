@@ -936,7 +936,7 @@ class StrategyManager: ObservableObject {
     DeviceActivityCenterUtil.removeAllStrategyTimerActivities()
 
     // Publish an inactive state through iCloud so the synced Mac also clears stuck website restrictions.
-    ActiveProfileSyncStore.publish(session: nil)
+    ActiveProfileSyncStore.publish(session: nil, explicitStop: true)
 
     print("Blocking state reset complete")
   }

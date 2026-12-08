@@ -1,6 +1,19 @@
 import Foundation
 
 enum ScheduleDateMath {
+  static func eligibleStartThreshold(updatedAt: Date, profileCreatedAt: Date, registeredAt: Date?)
+    -> Date
+  {
+    let cooldown = max(updatedAt, profileCreatedAt).addingTimeInterval(15 * 60)
+    let strictlyAfterCooldown = Date(
+      timeIntervalSinceReferenceDate: cooldown.timeIntervalSinceReferenceDate.nextUp)
+    return max(strictlyAfterCooldown, registeredAt ?? .distantPast)
+  }
+
+  static func isEligible(_ start: Date, threshold: Date) -> Bool {
+    start >= threshold
+  }
+
   static func endDate(
     for start: Date, startHour: Int, startMinute: Int, endHour: Int, endMinute: Int,
     calendar: Calendar
@@ -85,8 +98,10 @@ struct BlockedProfileSchedule: Codable, Equatable {
   func isEligibleStart(_ start: Date, profileCreatedAt: Date, calendar: Calendar = .current) -> Bool
   {
     isTodayScheduled(now: start, calendar: calendar)
-      && start.timeIntervalSince(max(updatedAt, profileCreatedAt)) > 15 * 60
-      && start >= (registeredAt ?? .distantPast)
+      && ScheduleDateMath.isEligible(
+        start,
+        threshold: ScheduleDateMath.eligibleStartThreshold(
+          updatedAt: updatedAt, profileCreatedAt: profileCreatedAt, registeredAt: registeredAt))
   }
 
   func startForWarning(at now: Date, profileCreatedAt: Date, calendar: Calendar = .current) -> Date?

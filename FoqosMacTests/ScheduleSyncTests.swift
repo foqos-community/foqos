@@ -32,12 +32,12 @@ final class ScheduleSyncTests: XCTestCase {
 
   private func phone(
     _ state: ActiveProfileSyncRecord.State, end: Date? = nil,
-    stopped: Date? = nil
+    stopped: Date? = nil, start: Date? = nil
   ) -> ActiveProfileSyncRecord {
     .init(
       profileId: UUID(uuidString: b), profileName: "Phone", sessionId: nil,
       domains: ["phone.com"], domainMode: .block, state: state, updatedAt: date(3, 8),
-      endsAt: date(3, 8), scheduledEndsAt: end, stoppedAt: stopped)
+      endsAt: date(3, 8), scheduledEndsAt: end, stoppedAt: stopped, scheduledStartsAt: start)
   }
 
   func testPhonePriorityStopsAndOverlapReplacement() {
@@ -78,6 +78,9 @@ final class ScheduleSyncTests: XCTestCase {
     XCTAssertNil(overnight.current(at: date(5, 2), after: nil))
     XCTAssertEqual(schedules([entry(a, 9, 9)]).current(at: date(4, 8), after: nil)?.end, date(4, 9))
     XCTAssertNil(
+      schedules([entry(a, 9, 12, eligible: date(3, 9).addingTimeInterval(1))]).current(
+        at: date(3, 10), after: nil))
+    XCTAssertNotNil(
       schedules([entry(a, 9, 12, eligible: date(3, 9))]).current(at: date(3, 10), after: nil))
     XCTAssertEqual(
       schedules([entry(b, 9, 12), entry(a, 9, 12)]).current(at: date(3, 10), after: nil)?.entry
@@ -96,6 +99,61 @@ final class ScheduleSyncTests: XCTestCase {
     XCTAssertEqual(occurrences.first?.start, date(2, 1, 30))
   }
 
+  func testEligibilityThresholdRoundTripsAtBothBoundaries() throws {
+    let start = date(3, 9)
+    let cooldownBase = start.addingTimeInterval(-900)
+    let threshold = ScheduleDateMath.eligibleStartThreshold(
+      updatedAt: cooldownBase, profileCreatedAt: cooldownBase, registeredAt: nil)
+    let cooldownRules = schedules([entry(a, 9, 12, eligible: threshold)])
+    let decoded = try JSONDecoder().decode(
+      ScheduleSyncRecord.self, from: JSONEncoder().encode(cooldownRules))
+    XCTAssertEqual(decoded.entries.first?.eligibleAfter, threshold)
+    XCTAssertNil(decoded.current(at: date(3, 10), after: nil))
+    let registrationRules = schedules([entry(a, 9, 12, eligible: start)])
+    let registration = try JSONDecoder().decode(
+      ScheduleSyncRecord.self, from: JSONEncoder().encode(registrationRules))
+    XCTAssertNotNil(registration.current(at: date(3, 10), after: nil))
+  }
+
+  func testExpiredScheduledPhoneAllowsOnlyLaterStarts() {
+    let earlier = entry(a, 8, 14)
+    let later = entry(b, 10, 14)
+    let record = phone(.active, end: date(3, 12), start: date(3, 9))
+    let result = MacBlockingPolicy.resolve(
+      record: record, schedules: schedules([earlier, later]), at: date(3, 12))
+    XCTAssertEqual(result.record?.profileId, UUID(uuidString: b))
+    XCTAssertTrue(result.isMacScheduleActive)
+    XCTAssertFalse(
+      MacBlockingPolicy.resolve(record: record, schedules: schedules([earlier]), at: date(3, 12))
+        .isMacScheduleActive)
+    let legacy = phone(.active, end: date(3, 12))
+    XCTAssertFalse(
+      MacBlockingPolicy.resolve(record: legacy, schedules: schedules([later]), at: date(3, 12))
+        .isMacScheduleActive)
+    let stopped = phone(.active, end: date(3, 12), stopped: date(3, 11), start: date(3, 9))
+    XCTAssertFalse(
+      MacBlockingPolicy.resolve(record: stopped, schedules: schedules([later]), at: date(3, 12))
+        .isMacScheduleActive)
+  }
+
+  func testVersionedEnvelopeRejectsUnknownVersionWithoutChangingPhoneState() throws {
+    let data = try JSONEncoder().encode(schedules([entry(a, 9, 12)]))
+    var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    XCTAssertEqual(object["version"] as? Int, ScheduleSyncRecord.currentVersion)
+    object["version"] = 999
+    let unknown = try JSONSerialization.data(withJSONObject: object)
+    XCTAssertThrowsError(try JSONDecoder().decode(ScheduleSyncRecord.self, from: unknown))
+    let decoded = try? JSONDecoder().decode(ScheduleSyncRecord.self, from: unknown)
+    let activePhone = phone(.active)
+    XCTAssertEqual(
+      MacBlockingPolicy.resolve(record: activePhone, schedules: decoded, at: date(3, 10)).record,
+      activePhone)
+    object.removeValue(forKey: "version")
+    XCTAssertNoThrow(
+      try JSONDecoder().decode(
+        ScheduleSyncRecord.self, from: JSONSerialization.data(withJSONObject: object)))
+  }
+
   func testScheduledExpiryAndOldPayloads() throws {
     let end = date(3, 11)
     let rules = FilterRules(
@@ -104,6 +162,7 @@ final class ScheduleSyncTests: XCTestCase {
     let legacy = try JSONDecoder().decode(
       ActiveProfileSyncRecord.self, from: Data("{\"state\":\"active\",\"updatedAt\":0}".utf8))
     XCTAssertEqual(MacBlockingPolicy.effectiveState(for: legacy, at: end), .active)
+    XCTAssertNil(legacy.scheduledStartsAt)
     XCTAssertNil(
       try JSONDecoder().decode(
         FilterRules.self, from: Data("{\"isEnabled\":false,\"domains\":[]}".utf8)

@@ -2,6 +2,7 @@ import Foundation
 
 struct ScheduleSyncRecord: Codable, Equatable {
   static let storeKey = "macScheduleSyncRecord"
+  static let currentVersion = 1
 
   struct Entry: Codable, Equatable {
     let profileId: UUID
@@ -34,17 +35,19 @@ struct ScheduleSyncRecord: Codable, Equatable {
     let end: Date
   }
 
+  let version: Int
   let timeZoneIdentifier: String
   let entries: [Entry]
   private(set) var invalidEntryCount: Int = 0
 
   init(timeZoneIdentifier: String, entries: [Entry]) {
+    self.version = Self.currentVersion
     self.timeZoneIdentifier = timeZoneIdentifier
     self.entries = entries.filter(\.isValid)
     self.invalidEntryCount = entries.count - self.entries.count
   }
 
-  private enum CodingKeys: String, CodingKey { case timeZoneIdentifier, entries }
+  private enum CodingKeys: String, CodingKey { case version, timeZoneIdentifier, entries }
   private struct LossyEntry: Decodable {
     let value: Entry?
     init(from decoder: Decoder) throws { value = try? Entry(from: decoder) }
@@ -52,6 +55,11 @@ struct ScheduleSyncRecord: Codable, Equatable {
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
+    version = try container.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
+    guard version == Self.currentVersion else {
+      throw DecodingError.dataCorruptedError(
+        forKey: .version, in: container, debugDescription: "Unsupported schedule version")
+    }
     timeZoneIdentifier = try container.decode(String.self, forKey: .timeZoneIdentifier)
     let decoded = try container.decode([LossyEntry].self, forKey: .entries)
     entries = decoded.compactMap(\.value).filter(\.isValid)
@@ -70,7 +78,8 @@ struct ScheduleSyncRecord: Codable, Equatable {
           let start = calendar.date(
             bySettingHour: entry.startHour, minute: entry.startMinute,
             second: 0, of: day),
-          start > entry.eligibleAfter, start > (cutoff ?? .distantPast),
+          ScheduleDateMath.isEligible(start, threshold: entry.eligibleAfter),
+          start > (cutoff ?? .distantPast),
           let end = entry.endDate(for: start, calendar: calendar)
         else { return nil }
         return Occurrence(entry: entry, start: start, end: end)

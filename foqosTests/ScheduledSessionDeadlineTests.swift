@@ -112,6 +112,96 @@ final class ScheduledSessionDeadlineTests: XCTestCase {
     XCTAssertEqual(republish.stoppedAt, stop.stoppedAt)
   }
 
+  func testEligibilityBoundaryMatchesRegistrationAndCooldown() {
+    let base = Date(timeIntervalSinceReferenceDate: 1_000_000)
+    let registration = base.addingTimeInterval(1800)
+    let threshold = ScheduleDateMath.eligibleStartThreshold(
+      updatedAt: base, profileCreatedAt: base, registeredAt: registration)
+    XCTAssertEqual(threshold, registration)
+    XCTAssertTrue(ScheduleDateMath.isEligible(registration, threshold: threshold))
+    let cooldown = ScheduleDateMath.eligibleStartThreshold(
+      updatedAt: base, profileCreatedAt: base, registeredAt: nil)
+    XCTAssertFalse(ScheduleDateMath.isEligible(base.addingTimeInterval(900), threshold: cooldown))
+    XCTAssertTrue(ScheduleDateMath.isEligible(cooldown, threshold: cooldown))
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let monday = calendar.date(from: DateComponents(year: 2025, month: 11, day: 3, hour: 9))!
+    let schedule = BlockedProfileSchedule(
+      days: [.monday], startHour: 9, startMinute: 0,
+      endHour: 17, endMinute: 0, updatedAt: monday.addingTimeInterval(-3600), registeredAt: monday)
+    XCTAssertTrue(
+      schedule.isEligibleStart(
+        monday, profileCreatedAt: monday.addingTimeInterval(-7200), calendar: calendar))
+  }
+
+  func testRepublishKeepsEligibilityForRenameAndRecomputesForRealChanges() throws {
+    let profile = BlockedProfiles(name: "Work", blockingStrategyId: ManualBlockingStrategy.id)
+    profile.enableMacSync = true
+    let start = date(hour: 9)
+    profile.createdAt = start.addingTimeInterval(-7200)
+    profile.schedule = BlockedProfileSchedule(
+      days: [.saturday], startHour: 9, startMinute: 0, endHour: 17, endMinute: 0,
+      updatedAt: start.addingTimeInterval(-3600))
+    var snapshot = BlockedProfiles.getSnapshot(for: profile)
+    let first = ActiveProfileSyncStore.scheduleRecord(profiles: [snapshot], timeZone: .current)
+    XCTAssertNotNil(first.current(at: start.addingTimeInterval(1800), after: nil))
+    snapshot.name = "Renamed"
+    snapshot.domains = ["new.example"]
+    snapshot.schedule?.updatedAt = start.addingTimeInterval(1800)
+    snapshot.schedule?.registeredAt = start.addingTimeInterval(1800)
+    let renamed = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [snapshot], timeZone: .current, previous: first)
+    XCTAssertEqual(renamed.entries.first?.eligibleAfter, first.entries.first?.eligibleAfter)
+    XCTAssertEqual(
+      renamed.current(at: start.addingTimeInterval(1800), after: nil)?.entry.profileName, "Renamed")
+    XCTAssertEqual(renamed.entries.first?.domains, ["new.example"])
+    snapshot.schedule?.endHour = 16
+    let changed = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [snapshot], timeZone: .current, previous: renamed)
+    XCTAssertNil(changed.current(at: start.addingTimeInterval(1800), after: nil))
+    let deleted = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [], timeZone: .current, previous: renamed)
+    XCTAssertNil(deleted.current(at: start.addingTimeInterval(1800), after: nil))
+    let readded = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [snapshot], timeZone: .current, previous: deleted)
+    XCTAssertNil(readded.current(at: start.addingTimeInterval(1800), after: nil))
+    let zoneChange = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [snapshot], timeZone: TimeZone(secondsFromGMT: 3600)!, previous: renamed)
+    XCTAssertNotEqual(zoneChange.entries.first?.eligibleAfter, renamed.entries.first?.eligibleAfter)
+  }
+
+  func testOnlyScheduledSessionsPublishTheirStart() {
+    let profile = BlockedProfiles(
+      name: "Scheduled", blockingStrategyId: ManualBlockingStrategy.id, enableMacSync: true)
+    profile.schedule = BlockedProfileSchedule(
+      days: [.saturday], startHour: 9, startMinute: 0, endHour: 17, endMinute: 0)
+    let start = date(hour: 9)
+    let snapshot = SharedData.SessionSnapshot(
+      id: "fixture", tag: profile.id.uuidString, blockedProfileId: profile.id, startTime: start,
+      forceStarted: false)
+    let scheduled = ActiveProfileSyncStore.record(
+      session: snapshot, profile: BlockedProfiles.getSnapshot(for: profile), at: start)
+    XCTAssertEqual(scheduled.scheduledStartsAt, start)
+    var manual = snapshot
+    manual.tag = ManualBlockingStrategy.id
+    let manualRecord = ActiveProfileSyncStore.record(
+      session: manual, profile: BlockedProfiles.getSnapshot(for: profile), at: start)
+    XCTAssertNil(manualRecord.scheduledStartsAt)
+    XCTAssertNil(manualRecord.scheduledEndsAt)
+  }
+
+  func testExplicitResetAdvancesStopMarkerEvenWhenAlreadyInactive() {
+    let first = Date(timeIntervalSince1970: 100)
+    let idle = ActiveProfileSyncStore.record(session: nil, profile: nil, at: first)
+    let reset = ActiveProfileSyncStore.record(
+      session: nil, profile: nil, at: first.addingTimeInterval(30), previous: idle,
+      explicitStop: true)
+    XCTAssertEqual(reset.stoppedAt, first.addingTimeInterval(30))
+    let republish = ActiveProfileSyncStore.record(
+      session: nil, profile: nil, at: first.addingTimeInterval(60), previous: reset)
+    XCTAssertEqual(republish.stoppedAt, reset.stoppedAt)
+  }
+
   private func makeSession(
     startHour: Int, endHour: Int, actualStartHour: Int, minute: Int = 0, day: Int = 14
   ) -> BlockedProfileSession {

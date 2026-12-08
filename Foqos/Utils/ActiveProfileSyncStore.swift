@@ -7,13 +7,15 @@ enum ActiveProfileSyncStore {
 
   static func publish(
     session: SharedData.SessionSnapshot?,
-    profile: SharedData.ProfileSnapshot?
+    profile: SharedData.ProfileSnapshot?, explicitStop: Bool = false
   ) {
     let store = NSUbiquitousKeyValueStore.default
     let previous = store.data(forKey: ActiveProfileSyncRecord.storeKey).flatMap {
       try? JSONDecoder().decode(ActiveProfileSyncRecord.self, from: $0)
     }
-    let record = record(session: session, profile: profile, at: Date(), previous: previous)
+    let record = record(
+      session: session, profile: profile, at: Date(), previous: previous, explicitStop: explicitStop
+    )
     do {
       let data = try JSONEncoder().encode(record)
       store.set(data, forKey: ActiveProfileSyncRecord.storeKey)
@@ -33,7 +35,7 @@ enum ActiveProfileSyncStore {
 
   static func record(
     session: SharedData.SessionSnapshot?, profile: SharedData.ProfileSnapshot?, at now: Date,
-    previous: ActiveProfileSyncRecord? = nil
+    previous: ActiveProfileSyncRecord? = nil, explicitStop: Bool = false
   ) -> ActiveProfileSyncRecord {
     let record: ActiveProfileSyncRecord
 
@@ -83,7 +85,8 @@ enum ActiveProfileSyncStore {
         domainMode: profile.enableAllowModeDomains ? .allowOnly : .block,
         state: state,
         updatedAt: now, endsAt: endsAt, pauseEndsAt: pauseEndsAt, breakEndsAt: breakEndsAt,
-        scheduledEndsAt: scheduledEndsAt, stoppedAt: previous?.stoppedAt
+        scheduledEndsAt: scheduledEndsAt, stoppedAt: previous?.stoppedAt,
+        scheduledStartsAt: scheduledEndsAt == nil ? nil : session.startTime
       )
     } else {
       record = ActiveProfileSyncRecord(
@@ -94,42 +97,63 @@ enum ActiveProfileSyncStore {
         domainMode: .block,
         state: .inactive,
         updatedAt: now,
-        stoppedAt: previous.map { $0.state == .inactive ? $0.stoppedAt : now } ?? nil
+        stoppedAt: explicitStop
+          ? now : (previous.map { $0.state == .inactive ? $0.stoppedAt : now } ?? nil)
       )
     }
     return record
   }
 
-  static func scheduleRecord(profiles: [SharedData.ProfileSnapshot], timeZone: TimeZone)
+  static func scheduleRecord(
+    profiles: [SharedData.ProfileSnapshot], timeZone: TimeZone,
+    previous: ScheduleSyncRecord? = nil
+  )
     -> ScheduleSyncRecord
   {
     let entries = profiles.compactMap { profile -> ScheduleSyncRecord.Entry? in
       guard profile.enableMacSync == true, let schedule = profile.schedule, schedule.isActive else {
         return nil
       }
+      let weekdays = schedule.days.map(\.rawValue).sorted()
+      let previousEntry =
+        previous?.timeZoneIdentifier == timeZone.identifier
+        ? previous?.entries.first { $0.profileId == profile.id } : nil
+      let unchanged =
+        previousEntry.map {
+          $0.weekdays == weekdays && $0.startHour == schedule.startHour
+            && $0.startMinute == schedule.startMinute && $0.endHour == schedule.endHour
+            && $0.endMinute == schedule.endMinute
+        } ?? false
+      let threshold =
+        unchanged
+        ? previousEntry!.eligibleAfter
+        : ScheduleDateMath.eligibleStartThreshold(
+          updatedAt: schedule.updatedAt, profileCreatedAt: profile.createdAt,
+          registeredAt: schedule.registeredAt)
       return ScheduleSyncRecord.Entry(
         profileId: profile.id, profileName: profile.name,
         domains: FilterRules.normalize(profile.domains ?? []),
         domainMode: profile.enableAllowModeDomains ? .allowOnly : .block,
-        weekdays: schedule.days.map(\.rawValue).sorted(), startHour: schedule.startHour,
+        weekdays: weekdays, startHour: schedule.startHour,
         startMinute: schedule.startMinute, endHour: schedule.endHour, endMinute: schedule.endMinute,
-        eligibleAfter: max(
-          max(schedule.updatedAt, profile.createdAt).addingTimeInterval(15 * 60),
-          schedule.registeredAt ?? .distantPast))
+        eligibleAfter: threshold)
     }.sorted { $0.profileId.uuidString < $1.profileId.uuidString }
     return ScheduleSyncRecord(timeZoneIdentifier: timeZone.identifier, entries: entries)
   }
 
   static func publishSchedules() {
+    let store = NSUbiquitousKeyValueStore.default
+    let previous = store.data(forKey: ScheduleSyncRecord.storeKey).flatMap {
+      try? JSONDecoder().decode(ScheduleSyncRecord.self, from: $0)
+    }
     let record = scheduleRecord(
-      profiles: Array(SharedData.profileSnapshots.values), timeZone: .current)
+      profiles: Array(SharedData.profileSnapshots.values), timeZone: .current, previous: previous)
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
     guard let data = try? encoder.encode(record) else {
       log.error("Could not encode schedule sync record")
       return
     }
-    let store = NSUbiquitousKeyValueStore.default
     guard store.data(forKey: ScheduleSyncRecord.storeKey) != data else { return }
     store.set(data, forKey: ScheduleSyncRecord.storeKey)
     _ = store.synchronize()
