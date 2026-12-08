@@ -91,8 +91,6 @@ final class FilterDataProvider: NEFilterDataProvider {
 
     case .needMoreData(let byteCount):
       guard byteCount > data.count else {
-        logInspectionStopped(
-          reason: "no_progress", offset: offset, held: data.count, received: readBytes.count)
         removeBuffer(for: flow)
         return .allow()
       }
@@ -107,7 +105,12 @@ final class FilterDataProvider: NEFilterDataProvider {
   }
 
   override func handleOutboundDataComplete(for flow: NEFilterFlow) -> NEFilterDataVerdict {
-    removeBuffer(for: flow)
+    stateLock.lock()
+    let held = outboundBuffers.removeValue(forKey: flow.identifier)?.count ?? 0
+    stateLock.unlock()
+    if held > 0 {
+      logIncompleteInspection(held: held)
+    }
     return .allow()
   }
 
@@ -244,6 +247,10 @@ final class FilterDataProvider: NEFilterDataProvider {
     logger.notice(
       "TLS inspection stopped: reason=\(reason, privacy: .public) offset=\(offset) held=\(held) received=\(received)"
     )
+  }
+
+  private func logIncompleteInspection(held: Int) {
+    logger.notice("TLS inspection stopped: reason=incomplete_at_completion held=\(held)")
   }
 
   private func removeBuffer(for flow: NEFilterFlow) {

@@ -89,20 +89,32 @@ final class TLSClientHelloParserTests: XCTestCase {
     }
   }
 
-  func testParsesClientHelloSplitAcrossTLSRecords() {
-    let name = Array("split.example.com".utf8)
-    func uint16(_ value: Int) -> [UInt8] {
-      [UInt8(value >> 8), UInt8(value & 0xff)]
+  func testParsesClientHelloSplitAcrossTLSRecords() throws {
+    let hello = try captureClientHello(serverName: "split.example.com", version: .TLSv13)
+    let bytes = [UInt8](hello)
+    var handshake: [UInt8] = []
+    var offset = 0
+    while offset < bytes.count {
+      guard offset + 5 <= bytes.count, bytes[offset] == 22 else {
+        XCTFail("Expected a complete TLS handshake record header")
+        return
+      }
+      let length = Int(bytes[offset + 3]) << 8 | Int(bytes[offset + 4])
+      let end = offset + 5 + length
+      guard end <= bytes.count else {
+        XCTFail("Expected a complete TLS handshake record")
+        return
+      }
+      handshake.append(contentsOf: bytes[(offset + 5)..<end])
+      offset = end
     }
-    let serverName = uint16(name.count + 3) + [0] + uint16(name.count) + name
-    let serverNameExtension = [UInt8(0), 0] + uint16(serverName.count) + serverName
-    let body =
-      [UInt8(3), 3] + [UInt8](repeating: 0, count: 32) + [0, 0, 2, 0x13, 1, 1, 0]
-      + uint16(serverNameExtension.count) + serverNameExtension
-    let handshake = [UInt8(1), 0, UInt8(body.count >> 8), UInt8(body.count & 0xff)] + body
+    guard handshake.count > 4 else {
+      XCTFail("Expected a complete ClientHello handshake")
+      return
+    }
 
     func record(_ payload: ArraySlice<UInt8>) -> [UInt8] {
-      [22, 3, 3] + uint16(payload.count) + payload
+      [22, 3, 3, UInt8(payload.count >> 8), UInt8(payload.count & 0xff)] + payload
     }
 
     for split in [2, handshake.count / 2] {
