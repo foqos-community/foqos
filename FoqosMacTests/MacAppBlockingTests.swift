@@ -1,0 +1,195 @@
+import AppKit
+import XCTest
+
+@MainActor
+final class MacAppBlockingTests: XCTestCase {
+  final class FakeApp: MacRunningApplication {
+    var bundleIdentifier: String? = "example.slack"
+    var processIdentifier: pid_t = 42
+    var isTerminated = false
+    var isRegular = true
+    var applicationURL: URL? = URL(fileURLWithPath: "/Applications/Slack.app")
+    var terminateCount = 0
+    var forceCount = 0
+    var onForce: (() -> Void)?
+    func terminate() -> Bool {
+      terminateCount += 1
+      return true
+    }
+    func forceTerminate() -> Bool {
+      forceCount += 1
+      onForce?()
+      return true
+    }
+  }
+
+  func testEnforcementAndCancellation() async {
+    let app = FakeApp()
+    var continuation: CheckedContinuation<Void, Error>?
+    let blocker = MacAppBlocker(
+      runningApplications: { [app] }, processID: 99,
+      sleep: { try await withCheckedThrowingContinuation { continuation = $0 } }
+    )
+    let profile = UUID()
+    blocker.update(profileID: profile, sessionID: "one", bundleIDs: ["example.slack"])
+    await Task.yield()
+    XCTAssertEqual(app.terminateCount, 1)
+    blocker.consider(app)
+    XCTAssertEqual(app.terminateCount, 1)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+    continuation?.resume()
+    await Task.yield()
+    XCTAssertEqual(app.forceCount, 0)
+  }
+
+  func testRunningAppIsForceQuitAfterGracePeriod() async {
+    let app = FakeApp()
+    let forced = expectation(description: "force termination")
+    app.onForce = { forced.fulfill() }
+    var continuation: CheckedContinuation<Void, Error>?
+    let blocker = MacAppBlocker(
+      runningApplications: { [app] }, processID: 99,
+      sleep: { try await withCheckedThrowingContinuation { continuation = $0 } }
+    )
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    await Task.yield()
+    continuation?.resume()
+    await fulfillment(of: [forced], timeout: 1)
+    XCTAssertEqual(app.forceCount, 1)
+  }
+
+  func testGracefulExitDoesNotForceQuit() async {
+    let app = FakeApp()
+    var continuation: CheckedContinuation<Void, Error>?
+    let blocker = MacAppBlocker(
+      runningApplications: { [app] }, processID: 99,
+      sleep: { try await withCheckedThrowingContinuation { continuation = $0 } }
+    )
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    await Task.yield()
+    app.isTerminated = true
+    continuation?.resume()
+    await Task.yield()
+    XCTAssertEqual(app.forceCount, 0)
+  }
+
+  func testPolicyIsRecheckedBeforeEscalation() async {
+    let app = FakeApp()
+    var isCurrent = true
+    var continuation: CheckedContinuation<Void, Error>?
+    let blocker = MacAppBlocker(
+      runningApplications: { [app] }, processID: 99,
+      sleep: { try await withCheckedThrowingContinuation { continuation = $0 } },
+      isCurrent: { isCurrent }
+    )
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    await Task.yield()
+    isCurrent = false
+    continuation?.resume()
+    await Task.yield()
+    XCTAssertEqual(app.forceCount, 0)
+  }
+
+  func testSystemPathAndOwnProcessAreNeverTerminated() {
+    let app = FakeApp()
+    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 42)
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    XCTAssertEqual(app.terminateCount, 0)
+    app.processIdentifier = 43
+    app.applicationURL = URL(fileURLWithPath: "/System/Applications/Other.app")
+    blocker.consider(app)
+    XCTAssertEqual(app.terminateCount, 0)
+  }
+
+  func testProtectedAndNonRegularAppsAreNeverTerminated() {
+    let app = FakeApp()
+    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 99)
+    app.bundleIdentifier = "com.apple.finder"
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["com.apple.finder"])
+    XCTAssertEqual(app.terminateCount, 0)
+    app.bundleIdentifier = "example.slack"
+    app.isRegular = false
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    XCTAssertEqual(app.terminateCount, 0)
+  }
+
+  func testAddingDuringLockPersistsAndRemovalIsRefused() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let contents = root.appendingPathComponent("Example.app/Contents")
+    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let plist: [String: Any] = [
+      "CFBundleIdentifier": "example.fixture", "CFBundleName": "Fixture",
+      "CFBundlePackageType": "APPL",
+    ]
+    let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+    try data.write(to: contents.appendingPathComponent("Info.plist"))
+    let suite = "foqos-test-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let id = UUID()
+    let model = MacAppSettingsModel(defaults: defaults)
+    model.observe(profileID: id, name: "Work")
+    model.setState(isLocked: true, isEnforcing: false)
+    model.addApplications(at: [contents.deletingLastPathComponent()], to: id)
+    XCTAssertEqual(model.selections[id]?.map(\.bundleID), ["example.fixture"])
+    model.removeApplication(bundleID: "example.fixture", from: id)
+    XCTAssertEqual(
+      MacAppSettingsModel(defaults: defaults).selections[id]?.map(\.bundleID), ["example.fixture"])
+  }
+
+  func testPickerRejectsProtectedAndBackgroundApplications() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let suite = "foqos-test-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let id = UUID()
+    let model = MacAppSettingsModel(defaults: defaults)
+    model.observe(profileID: id, name: "Work")
+    for (name, identifier, background) in [
+      ("Finder", "com.apple.finder", false), ("Agent", "example.agent", true),
+    ] {
+      let app = root.appendingPathComponent("\(name).app")
+      let contents = app.appendingPathComponent("Contents")
+      try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+      let plist: [String: Any] = [
+        "CFBundleIdentifier": identifier, "CFBundleName": name,
+        "CFBundlePackageType": "APPL", "LSUIElement": background,
+      ]
+      let data = try PropertyListSerialization.data(
+        fromPropertyList: plist, format: .xml, options: 0)
+      try data.write(to: contents.appendingPathComponent("Info.plist"))
+      model.addApplications(at: [app], to: id)
+      XCTAssertNotNil(model.errorMessage)
+      model.clearError()
+    }
+    XCTAssertTrue((model.selections[id] ?? []).isEmpty)
+  }
+
+  func testCorruptSettingsAreNotOverwritten() {
+    let suite = "foqos-test-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let bad = Data("bad".utf8)
+    defaults.set(bad, forKey: MacAppSettingsModel.storageKey)
+    let model = MacAppSettingsModel(defaults: defaults)
+    model.observe(profileID: UUID(), name: "Work")
+    XCTAssertNotNil(model.errorMessage)
+    XCTAssertEqual(defaults.data(forKey: MacAppSettingsModel.storageKey), bad)
+  }
+
+  func testProfilePersistenceAndLockedRemoval() {
+    let suite = "foqos-test-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let id = UUID()
+    let model = MacAppSettingsModel(defaults: defaults)
+    model.observe(profileID: id, name: "Work")
+    XCTAssertEqual(
+      MacAppSettingsModel(defaults: defaults).profiles, [MacAppProfile(id: id, name: "Work")])
+    model.setState(isLocked: true, isEnforcing: false)
+    model.removeApplication(bundleID: "example.slack", from: id)
+    XCTAssertNotNil(model.errorMessage)
+  }
+}

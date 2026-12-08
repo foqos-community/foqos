@@ -79,6 +79,18 @@ Strict unlocks can require specific physical unlock items. When a profile has an
 4. Pick a blocking strategy: manual, NFC, QR/barcode, timer, pause timer, or temporary access.
 5. Start the session and let Foqos enforce the block until your chosen stop condition is met.
 
+## Mac app blocking
+
+Start a Mac-synced profile on your iPhone once, then choose apps for that profile from the
+Foqos menu on your Mac. The selection stays on that Mac. During an active session Foqos asks
+selected apps to quit and may force-quit them after a short delay, so unsaved work can be lost.
+Apps are allowed during pauses and breaks. You can add apps during a session, but removing them
+requires ending the locked session on your iPhone. Finder, System Settings, Foqos, and other
+protected system apps cannot be selected.
+
+The Mac app is distributed as a notarized Developer ID build without App Sandbox so it can quit
+the apps you choose. The network filter remains separately sandboxed.
+
 ## Requirements
 
 - iOS 17.6+
