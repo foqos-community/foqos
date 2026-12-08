@@ -28,7 +28,7 @@ struct FilterRules: Codable, Equatable {
     Array(Set(domains.compactMap(normalize))).sorted()
   }
 
-  static func normalize(_ domain: String) -> String? {
+  private static func normalize(_ domain: String) -> String? {
     var normalized = domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
     while normalized.hasSuffix(".") {
