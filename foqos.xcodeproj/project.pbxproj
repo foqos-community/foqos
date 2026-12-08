@@ -212,6 +212,7 @@
 				StrategyAssets.xcassets,
 				Utils/AppBlockerUtil.swift,
 				Utils/SessionTimeCalculator.swift,
+				Utils/SessionDeadlineCalculator.swift,
 				Utils/SoftUnblockGrantStore.swift,
 				Utils/ThemeManager.swift,
 			);
@@ -248,6 +249,9 @@
 				Models/Timers/TimerActivity.swift,
 				Models/Timers/TimerActivityUtil.swift,
 				Utils/ActiveProfileSyncStore.swift,
+				Utils/SessionDeadlineCalculator.swift,
+				Models/Strategies/Data/StrategyPauseTimerData.swift,
+				Models/Strategies/Data/StrategyTimerData.swift,
 				Utils/AppBlockerUtil.swift,
 				Utils/BlockingWarning.swift,
 				Utils/SoftUnblockGrantScheduler.swift,

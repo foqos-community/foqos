@@ -58,6 +58,46 @@ final class MacBlockingPolicyTests: XCTestCase {
     XCTAssertEqual(MacBlockingPolicy.Reason.activeBlockProfile.rawValue, "active_block_profile")
   }
 
+  func testDeadlinesResumeAtEqualityWithoutEndingSessions() throws {
+    let deadline = Date(timeIntervalSince1970: 1_000)
+    for state in [ActiveProfileSyncRecord.State.paused, .breakActive] {
+      let record = ActiveProfileSyncRecord(
+        profileId: nil, profileName: nil, sessionId: nil, domains: ["example.com"],
+        domainMode: .block, state: state, updatedAt: deadline,
+        endsAt: deadline.addingTimeInterval(-100),
+        pauseEndsAt: state == .paused ? deadline : nil,
+        breakEndsAt: state == .breakActive ? deadline : nil)
+      let before = MacBlockingPolicy.decision(for: record, at: deadline.addingTimeInterval(-1))
+      XCTAssertFalse(before.rules.isEnabled)
+      XCTAssertEqual(before.rules.domains, ["example.com"])
+      XCTAssertFalse(before.rules.effective(at: deadline.addingTimeInterval(-1)).isEnabled)
+      XCTAssertTrue(before.rules.effective(at: deadline).isEnabled)
+      XCTAssertEqual(MacBlockingPolicy.effectiveState(for: record, at: deadline), .active)
+      XCTAssertTrue(MacBlockingPolicy.decision(for: record, at: deadline).rules.isEnabled)
+      XCTAssertTrue(
+        MacBlockingPolicy.decision(for: record, at: deadline.addingTimeInterval(1)).rules.isEnabled)
+      let roundTrip = try JSONDecoder().decode(
+        FilterRules.self, from: JSONEncoder().encode(before.rules))
+      XCTAssertEqual(roundTrip, before.rules)
+    }
+  }
+
+  func testLegacyAndDomainIndependentState() throws {
+    let data = Data("{\"isEnabled\":false,\"domains\":[\"example.com\"]}".utf8)
+    XCTAssertNil(try JSONDecoder().decode(FilterRules.self, from: data).resumeAt)
+    let deadline = Date(timeIntervalSince1970: 1_000)
+    for mode in [ActiveProfileSyncRecord.DomainMode.block, .allowOnly] {
+      let record = ActiveProfileSyncRecord(
+        profileId: nil, profileName: nil, sessionId: nil, domains: [], domainMode: mode,
+        state: .paused, updatedAt: deadline, pauseEndsAt: deadline)
+      XCTAssertEqual(MacBlockingPolicy.effectiveState(for: record, at: deadline), .active)
+      XCTAssertFalse(MacBlockingPolicy.decision(for: record, at: deadline).rules.isEnabled)
+    }
+    let old = Data("{\"state\":\"paused\",\"updatedAt\":0}".utf8)
+    let record = try JSONDecoder().decode(ActiveProfileSyncRecord.self, from: old)
+    XCTAssertEqual(MacBlockingPolicy.effectiveState(for: record, at: deadline), .paused)
+  }
+
   private func record(
     state: ActiveProfileSyncRecord.State,
     mode: ActiveProfileSyncRecord.DomainMode,

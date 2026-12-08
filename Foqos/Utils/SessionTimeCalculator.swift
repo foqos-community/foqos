@@ -2,24 +2,18 @@ import Foundation
 
 // Shared by the app and widget extension without loading blocking strategies.
 enum SessionTimeCalculator {
-  private static let timerStrategyIDs: Set<String> = [
-    "NFCTimerBlockingStrategy", "QRTimerBlockingStrategy", "ShortcutTimerBlockingStrategy",
-  ]
-
   static func breakOrPauseEndTime(for session: BlockedProfileSession) -> Date? {
     let profile = session.blockedProfile
     if let pauseStart = session.pauseStartTime, session.pauseEndTime == nil {
       let pauseData = StrategyPauseTimerData.toStrategyPauseTimerData(from: profile.strategyData)
-      return pauseStart.addingTimeInterval(TimeInterval(pauseData.pauseDurationInMinutes * 60))
+      return SessionDeadlineCalculator.pauseEnd(
+        start: pauseStart, minutes: pauseData.pauseDurationInMinutes)
     }
 
     guard let breakStart = session.breakStartTime, session.breakEndTime == nil else { return nil }
-    let allowance = TimeInterval(profile.breakTimeInMinutes * 60)
-    // Later breaks use only the allowance left by completed breaks.
-    let remaining =
-      profile.allowMultipleBreaks
-      ? max(0, allowance - session.usedBreakDurationInSeconds) : allowance
-    return breakStart.addingTimeInterval(remaining)
+    return SessionDeadlineCalculator.breakEnd(
+      start: breakStart, minutes: profile.breakTimeInMinutes,
+      reusable: profile.allowMultipleBreaks, used: session.usedBreakDurationInSeconds)
   }
 
   static func expectedSessionEndTime(for session: BlockedProfileSession) -> Date? {
@@ -65,8 +59,8 @@ enum SessionTimeCalculator {
   }
 
   static func isTimerSession(_ session: BlockedProfileSession) -> Bool {
-    Self.timerStrategyIDs.contains(session.tag)
-      || Self.timerStrategyIDs.contains(session.blockedProfile.blockingStrategyId ?? "")
+    SessionDeadlineCalculator.isTimer(
+      tag: session.tag, strategyID: session.blockedProfile.blockingStrategyId)
   }
 
   static func timerDurationInSeconds(for session: BlockedProfileSession) -> TimeInterval? {

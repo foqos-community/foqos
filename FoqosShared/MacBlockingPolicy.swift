@@ -1,3 +1,5 @@
+import Foundation
+
 enum MacBlockingPolicy {
   enum Reason: String {
     case noReadableRecord = "no_readable_record"
@@ -12,12 +14,32 @@ enum MacBlockingPolicy {
     let reason: Reason
   }
 
-  static func decision(for record: ActiveProfileSyncRecord?) -> Decision {
+  static func effectiveState(for record: ActiveProfileSyncRecord?, at date: Date = Date())
+    -> ActiveProfileSyncRecord.State?
+  {
+    guard let record else { return nil }
+    let deadline: Date?
+    switch record.state {
+    case .paused: deadline = record.pauseEndsAt
+    case .breakActive: deadline = record.breakEndsAt
+    default: deadline = nil
+    }
+    if let deadline, date >= deadline { return .active }
+    return record.state
+  }
+
+  static func decision(for record: ActiveProfileSyncRecord?, at date: Date = Date()) -> Decision {
     guard let record else {
       return Decision(rules: .disabled, reason: .noReadableRecord)
     }
-    guard record.state == .active else {
-      return Decision(rules: .disabled, reason: .profileNotActive)
+    guard effectiveState(for: record, at: date) == .active else {
+      let deadline =
+        record.state == .paused
+        ? record.pauseEndsAt : record.state == .breakActive ? record.breakEndsAt : nil
+      let rules =
+        record.domainMode == .block && deadline != nil
+        ? FilterRules(isEnabled: false, domains: record.domains, resumeAt: deadline) : .disabled
+      return Decision(rules: rules, reason: .profileNotActive)
     }
     guard record.domainMode == .block else {
       return Decision(rules: .disabled, reason: .allowModeUnsupportedOnMac)

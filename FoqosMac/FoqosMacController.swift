@@ -9,6 +9,9 @@ final class FoqosMacController: ObservableObject {
   private let filterManager: FoqosFilterManager
   private var cloudObserver: NSObjectProtocol?
   private var identityObserver: NSObjectProtocol?
+  private var wakeObserver: NSObjectProtocol?
+  private var clockObserver: NSObjectProtocol?
+  private var transitionTimer: Timer?
   private let diagnostics = MacDiagnostics.shared
 
   private var blockingDecision: MacBlockingPolicy.Decision {
@@ -17,7 +20,11 @@ final class FoqosMacController: ObservableObject {
 
   var isBlocking: Bool { blockingDecision.rules.isEnabled }
 
-  var activeDomains: [String] { blockingDecision.rules.domains }
+  var activeDomains: [String] { isBlocking ? blockingDecision.rules.domains : [] }
+
+  var effectiveState: ActiveProfileSyncRecord.State? {
+    MacBlockingPolicy.effectiveState(for: syncedRecord)
+  }
 
   var isAllowModeActive: Bool { blockingDecision.reason == .allowModeUnsupportedOnMac }
 
@@ -33,6 +40,9 @@ final class FoqosMacController: ObservableObject {
   }
 
   deinit {
+    transitionTimer?.invalidate()
+    if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+    if let clockObserver { NotificationCenter.default.removeObserver(clockObserver) }
     if let cloudObserver {
       NotificationCenter.default.removeObserver(cloudObserver)
     }
@@ -102,6 +112,16 @@ final class FoqosMacController: ObservableObject {
   }
 
   private func startObserving() {
+    wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor in self?.applyCurrentRules(attemptID: UUID().uuidString) }
+    }
+    clockObserver = NotificationCenter.default.addObserver(
+      forName: NSNotification.Name.NSSystemClockDidChange, object: nil, queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor in self?.applyCurrentRules(attemptID: UUID().uuidString) }
+    }
     cloudObserver = NotificationCenter.default.addObserver(
       forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
       object: cloudStore,
@@ -136,7 +156,22 @@ final class FoqosMacController: ObservableObject {
   }
 
   private func applyCurrentRules(attemptID: String) {
+    transitionTimer?.invalidate()
+    transitionTimer = nil
     let decision = blockingDecision
+    let deadline: Date?
+    switch syncedRecord?.state {
+    case .paused: deadline = syncedRecord?.pauseEndsAt
+    case .breakActive: deadline = syncedRecord?.breakEndsAt
+    default: deadline = nil
+    }
+    if let deadline, deadline > Date() {
+      transitionTimer = Timer(fire: deadline, interval: 0, repeats: false) { [weak self] _ in
+        Task { @MainActor in self?.applyCurrentRules(attemptID: UUID().uuidString) }
+      }
+      RunLoop.main.add(transitionTimer!, forMode: .common)
+    }
+    objectWillChange.send()
     let fields = [
       "attemptID": attemptID, "reason": decision.reason.rawValue,
       "blockingRequested": String(decision.rules.isEnabled),
