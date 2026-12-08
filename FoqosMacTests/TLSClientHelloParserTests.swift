@@ -70,68 +70,45 @@ final class TLSClientHelloParserTests: XCTestCase {
     }
   }
 
-  func testRequestsMoreBytesForFragmentedClientHello() throws {
-    let clientHello = try captureClientHello(
-      serverName: "fragmented.example.com",
-      version: .TLSv13
-    )
-
-    for byteCount in [0, 1, 4, clientHello.count - 1] {
-      guard
-        case .needMoreData(let requiredByteCount) =
-          TLSClientHelloParser.parse(clientHello.prefix(byteCount))
-      else {
-        XCTFail("Expected \(byteCount) bytes to be treated as an incomplete ClientHello")
-        continue
-      }
-
-      XCTAssertGreaterThan(requiredByteCount, byteCount)
+  func testRequestsMoreBytesForFragmentedClientHello() {
+    let name = Array("fragmented.example.com".utf8)
+    func uint16(_ value: Int) -> [UInt8] {
+      [UInt8(value >> 8), UInt8(value & 0xff)]
     }
-  }
-
-  func testParsesClientHelloSplitAcrossTLSRecords() throws {
-    let hello = try captureClientHello(serverName: "split.example.com", version: .TLSv13)
-    let bytes = [UInt8](hello)
-    var handshake: [UInt8] = []
-    var offset = 0
-    while offset < bytes.count {
-      guard offset + 5 <= bytes.count, bytes[offset] == 22 else {
-        XCTFail("Expected a complete TLS handshake record header")
-        return
-      }
-      let length = Int(bytes[offset + 3]) << 8 | Int(bytes[offset + 4])
-      let end = offset + 5 + length
-      guard end <= bytes.count else {
-        XCTFail("Expected a complete TLS handshake record")
-        return
-      }
-      handshake.append(contentsOf: bytes[(offset + 5)..<end])
-      offset = end
-    }
-    guard handshake.count > 4 else {
-      XCTFail("Expected a complete ClientHello handshake")
-      return
-    }
+    let serverName = uint16(name.count + 3) + [0] + uint16(name.count) + name
+    let serverNameExtension = [UInt8(0), 0] + uint16(serverName.count) + serverName
+    let body =
+      [UInt8(3), 3] + [UInt8](repeating: 0, count: 32) + [0, 0, 2, 0x13, 1, 1, 0]
+      + uint16(serverNameExtension.count) + serverNameExtension
+    let handshake = [UInt8(1), 0, UInt8(body.count >> 8), UInt8(body.count & 0xff)] + body
 
     func record(_ payload: ArraySlice<UInt8>) -> [UInt8] {
-      [22, 3, 3, UInt8(payload.count >> 8), UInt8(payload.count & 0xff)] + payload
+      [22, 3, 3] + uint16(payload.count) + payload
     }
 
-    for split in [2, handshake.count / 2] {
-      let reframed = Data(record(handshake[..<split]) + record(handshake[split...]))
-      for count in 0..<reframed.count {
-        guard case .needMoreData(let needed) = TLSClientHelloParser.parse(reframed.prefix(count))
+    let cases: [(String, Data)] = [
+      ("single record", Data(record(handshake[...]))),
+      ("split header", Data(record(handshake[..<2]) + record(handshake[2...]))),
+      (
+        "split body",
+        Data(
+          record(handshake[..<(handshake.count / 2)]) + record(handshake[(handshake.count / 2)...]))
+      ),
+    ]
+    for (label, clientHello) in cases {
+      for count in 0..<clientHello.count {
+        guard case .needMoreData(let needed) = TLSClientHelloParser.parse(clientHello.prefix(count))
         else {
-          XCTFail("Expected more data at byte \(count), split at \(split)")
+          XCTFail("Expected more data at byte \(count) for \(label)")
           continue
         }
-        XCTAssertGreaterThan(needed, count)
+        XCTAssertGreaterThan(needed, count, label)
       }
-      guard case .hostname(let hostname) = TLSClientHelloParser.parse(reframed) else {
-        XCTFail("Expected hostname with split at \(split)")
+      guard case .hostname(let hostname) = TLSClientHelloParser.parse(clientHello) else {
+        XCTFail("Expected hostname for \(label)")
         continue
       }
-      XCTAssertEqual(hostname, "split.example.com")
+      XCTAssertEqual(hostname, "fragmented.example.com", label)
     }
   }
 
@@ -197,17 +174,20 @@ final class TLSClientHelloParserTests: XCTestCase {
           receivedData.append(content)
         }
 
-        switch TLSClientHelloParser.parse(receivedData) {
-        case .hostname, .notClientHello, .exceedsMaximum:
-          finish(data: receivedData)
-        case .needMoreData:
-          if let error {
-            finish(error: error)
-          } else if isComplete {
-            finish(error: CaptureError.connectionClosed)
-          } else {
-            receiveClientHello(from: connection, data: receivedData)
+        let bytes = [UInt8](receivedData)
+        if bytes.count >= 5 {
+          let recordLength = Int(bytes[3]) << 8 | Int(bytes[4])
+          if bytes.count >= 5 + recordLength {
+            finish(data: receivedData)
+            return
           }
+        }
+        if let error {
+          finish(error: error)
+        } else if isComplete {
+          finish(error: CaptureError.connectionClosed)
+        } else {
+          receiveClientHello(from: connection, data: receivedData)
         }
       }
     }
