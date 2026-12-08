@@ -11,16 +11,22 @@ final class MacBlockingPolicyTests: XCTestCase {
   func testEveryStateAndModeUsesExistingPriority() {
     for state in [ActiveProfileSyncRecord.State.active, .inactive, .paused, .breakActive] {
       for mode in [ActiveProfileSyncRecord.DomainMode.block, .allowOnly] {
-        let decision = MacBlockingPolicy.decision(for: record(state: state, mode: mode))
-        if state != .active {
-          XCTAssertEqual(decision.rules, .disabled)
-          XCTAssertEqual(decision.reason, .profileNotActive)
-        } else if mode == .allowOnly {
-          XCTAssertEqual(decision.rules, .disabled)
-          XCTAssertEqual(decision.reason, .allowModeUnsupportedOnMac)
-        } else {
-          XCTAssertEqual(decision.rules, FilterRules(isEnabled: true, domains: ["example.com"]))
-          XCTAssertEqual(decision.reason, .activeBlockProfile)
+        for domains in [["example.com"], [], ["  ", "."]] {
+          let decision = MacBlockingPolicy.decision(
+            for: record(state: state, mode: mode, domains: domains))
+          if state != .active {
+            XCTAssertEqual(decision.rules, .disabled)
+            XCTAssertEqual(decision.reason, .profileNotActive)
+          } else if mode == .allowOnly {
+            XCTAssertEqual(decision.rules, .disabled)
+            XCTAssertEqual(decision.reason, .allowModeUnsupportedOnMac)
+          } else if domains != ["example.com"] {
+            XCTAssertEqual(decision.rules, .disabled)
+            XCTAssertEqual(decision.reason, .noExplicitDomains)
+          } else {
+            XCTAssertEqual(decision.rules, FilterRules(isEnabled: true, domains: ["example.com"]))
+            XCTAssertEqual(decision.reason, .activeBlockProfile)
+          }
         }
       }
     }
@@ -34,19 +40,6 @@ final class MacBlockingPolicyTests: XCTestCase {
     XCTAssertTrue(decision.rules.isEnabled)
     XCTAssertEqual(decision.rules.domains, ["b.example", "example.com"])
     XCTAssertEqual(decision.reason, .activeBlockProfile)
-  }
-
-  func testEmptyDomainsAndAllowModePriority() {
-    for domains in [[], ["  ", "."]] {
-      let block = MacBlockingPolicy.decision(
-        for: record(state: .active, mode: .block, domains: domains))
-      XCTAssertEqual(block.rules, .disabled)
-      XCTAssertEqual(block.reason, .noExplicitDomains)
-      let allow = MacBlockingPolicy.decision(
-        for: record(state: .active, mode: .allowOnly, domains: domains))
-      XCTAssertEqual(allow.rules, .disabled)
-      XCTAssertEqual(allow.reason, .allowModeUnsupportedOnMac)
-    }
   }
 
   func testDiagnosticReasonStringsStayStable() {
