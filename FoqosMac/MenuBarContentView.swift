@@ -160,10 +160,16 @@ struct MenuBarContentView: View {
 
       DiagnosticsExportButton(isMenuItem: true)
 
-      MenuActionItem(title: "Quit Foqos") {
+      MenuActionItem(title: "Quit Foqos", isEnabled: !controller.isLocked) {
         controller.quit()
       }
-      .help("Quit Foqos")
+      .help(controller.isLocked ? "End the session on your iPhone to quit Foqos." : "Quit Foqos")
+      if controller.isLocked {
+        Text("End the session on your iPhone to quit Foqos.")
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 8)
+      }
     }
     .padding(.horizontal, -8)
   }
