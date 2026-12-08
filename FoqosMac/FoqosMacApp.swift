@@ -80,6 +80,7 @@ struct FoqosMacApp: App {
   }
 
   private var menuBarSystemImage: String {
+    if appSettings.isEnforcing { return "hourglass.circle.fill" }
     switch filterManager.status {
     case .approvalRequired, .disabled, .failed, .notConfigured, .requiresRestart:
       return "exclamationmark.triangle.fill"
