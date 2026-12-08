@@ -48,14 +48,21 @@ private struct AppleEventTransport: BrowserTransport {
     try get(property(browser.urlProperty, of: tab)).stringValue
   }
 
+  func prepareWrite(_ browser: SupportedBrowser) throws {
+    guard let process = NSRunningApplication(processIdentifier: pid),
+      process.bundleIdentifier == browser.id, process.launchDate == launchDate
+    else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(procNotFound)) }
+    switch browserPermission(pid: pid, prompt: false) {
+    case .connected: break
+    case .denied, .notDetermined:
+      throw NSError(domain: NSOSStatusErrorDomain, code: Int(errAEEventNotPermitted))
+    case .failed(let code): throw NSError(domain: NSOSStatusErrorDomain, code: Int(code))
+    default: throw NSError(domain: NSOSStatusErrorDomain, code: Int(procNotFound))
+    }
+  }
+
   func setAddress(_ address: String, browser: SupportedBrowser, tab: NSAppleEventDescriptor) throws
   {
-    guard let process = NSRunningApplication(processIdentifier: pid),
-      process.bundleIdentifier == browser.id, process.launchDate == launchDate,
-      browserPermission(pid: pid, prompt: false) == .connected
-    else {
-      throw NSError(domain: NSOSStatusErrorDomain, code: Int(procNotFound))
-    }
     _ = try send(
       "setd", object: property(browser.urlProperty, of: tab), value: .init(string: address))
   }

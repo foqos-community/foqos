@@ -28,7 +28,6 @@ struct SupportedBrowser: Identifiable, Hashable, Sendable {
   var windowClass = "cwin"
   var tabClass = "CrTb"
   var urlProperty = "URL "
-  var bundleID: String { id }
 
   static let all: [SupportedBrowser] = [
     .init(id: "com.apple.Safari", name: "Safari", tabClass: "bTab", urlProperty: "pURL"),
@@ -80,27 +79,43 @@ protocol BrowserTransport {
   func windows(_ browser: SupportedBrowser) throws -> [Reference]
   func tabs(_ browser: SupportedBrowser, window: Reference) throws -> [Reference]
   func address(_ browser: SupportedBrowser, tab: Reference) throws -> String?
+  func prepareWrite(_ browser: SupportedBrowser) throws
   func setAddress(_ address: String, browser: SupportedBrowser, tab: Reference) throws
 }
 
 func sweep<T: BrowserTransport>(
   browser: SupportedBrowser, transport: T, policy: BrowserTabPolicy, page: URL
 ) throws {
+  var firstFailure: Error?
+  func record(_ error: Error) throws {
+    let code = (error as NSError).code
+    if code == -1743 || code == -600 || code == -609 { throw error }
+    if code != -1728 && firstFailure == nil { firstFailure = error }
+  }
+
   for window in try transport.windows(browser) {
-    guard policy.isEnabled else { return }
+    guard policy.isEnabled else { break }
     do {
-      for tab in try transport.tabs(browser, window: window) {
-        guard policy.isEnabled else { return }
+      let tabs = try transport.tabs(browser, window: window)
+      for tab in tabs {
+        guard policy.isEnabled else { break }
         do {
           guard let original = try transport.address(browser, tab: tab),
             policy.blockedHost(in: original) != nil,
-            let current = try transport.address(browser, tab: tab), current == original,
-            let host = policy.blockedHost(in: current),
+            let current = try transport.address(browser, tab: tab), current == original
+          else { continue }
+          try transport.prepareWrite(browser)
+          guard let host = policy.blockedHost(in: current),
             let destination = BrowserTabPolicy.blockedPageURL(base: page, host: host)
           else { continue }
           try transport.setAddress(destination.absoluteString, browser: browser, tab: tab)
-        } catch  where (error as NSError).code == -1728 { continue }
+        } catch {
+          try record(error)
+        }
       }
-    } catch  where (error as NSError).code == -1728 { continue }
+    } catch {
+      try record(error)
+    }
   }
+  if let firstFailure { throw firstFailure }
 }

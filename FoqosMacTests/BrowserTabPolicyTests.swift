@@ -58,6 +58,44 @@ final class BrowserTabPolicyTests: XCTestCase {
     XCTAssertTrue(fixture.writes.isEmpty)
   }
 
+  func testRecoverableTabFailureDoesNotSkipLaterTab() throws {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    let fixture = FixtureTransport()
+    fixture.failures = [1: -1712]
+    fixture.addresses = [2: ["https://reddit.com", "https://reddit.com"]]
+    XCTAssertThrowsError(
+      try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+    ) {
+      XCTAssertEqual(($0 as NSError).code, -1712)
+    }
+    XCTAssertEqual(fixture.writes.map(\.tab), [2])
+  }
+
+  func testLostPermissionStopsSweep() {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    let fixture = FixtureTransport()
+    fixture.failures = [1: -1743]
+    fixture.addresses = [2: ["https://reddit.com", "https://reddit.com"]]
+    XCTAssertThrowsError(
+      try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+    ) {
+      XCTAssertEqual(($0 as NSError).code, -1743)
+    }
+    XCTAssertTrue(fixture.writes.isEmpty)
+  }
+
+  func testPolicyChangeDuringPreflightPreventsWrite() throws {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    let fixture = FixtureTransport()
+    fixture.addresses = [1: ["https://reddit.com", "https://reddit.com"]]
+    fixture.onPrepare = { policy.update(.disabled) }
+    try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+    XCTAssertTrue(fixture.writes.isEmpty)
+  }
+
   func testFragmentCannotChangePagePathOrQuery() throws {
     let result = try XCTUnwrap(BrowserTabPolicy.blockedPageURL(base: page, host: "evil#x?y"))
     let components = try XCTUnwrap(URLComponents(url: result, resolvingAgainstBaseURL: false))
@@ -104,6 +142,8 @@ final class BrowserTabPolicyTests: XCTestCase {
 private final class FixtureTransport: BrowserTransport {
   var addresses: [Int: [String]] = [:]
   var writes: [(tab: Int, address: String)] = []
+  var failures: [Int: Int] = [:]
+  var onPrepare: (() -> Void)?
   var onRead: ((Int) -> Void)?
   func windows(_ browser: SupportedBrowser) throws -> [Int] { [0, 1] }
   func tabs(_ browser: SupportedBrowser, window: Int) throws -> [Int] {
@@ -111,6 +151,7 @@ private final class FixtureTransport: BrowserTransport {
   }
   func address(_ browser: SupportedBrowser, tab: Int) throws -> String? {
     onRead?(tab)
+    if let code = failures[tab] { throw NSError(domain: NSOSStatusErrorDomain, code: code) }
     guard var values = addresses[tab], !values.isEmpty else {
       throw NSError(domain: NSOSStatusErrorDomain, code: -1728)
     }
@@ -118,6 +159,7 @@ private final class FixtureTransport: BrowserTransport {
     addresses[tab] = values
     return value
   }
+  func prepareWrite(_ browser: SupportedBrowser) throws { onPrepare?() }
   func setAddress(_ address: String, browser: SupportedBrowser, tab: Int) throws {
     writes.append((tab: tab, address: address))
   }
