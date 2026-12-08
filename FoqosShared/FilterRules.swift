@@ -36,7 +36,7 @@ struct FilterRules: Codable, Equatable {
     let candidate = value.contains("://") ? value : "https://" + value
     guard let components = URLComponents(string: candidate),
       ["http", "https"].contains(components.scheme), components.user == nil,
-      components.password == nil, components.port == nil, components.query == nil,
+      components.password == nil, components.query == nil,
       components.fragment == nil, var host = components.url?.host?.lowercased()
     else { return nil }
 
