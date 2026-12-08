@@ -7,6 +7,7 @@ struct MenuBarContentView: View {
   @EnvironmentObject private var loginItemController: FoqosLoginItemController
   @EnvironmentObject private var onboardingController: FoqosOnboardingWindowController
   @EnvironmentObject private var updaterController: FoqosUpdaterController
+  @State private var loginError: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -26,6 +27,16 @@ struct MenuBarContentView: View {
     .padding(.top, 16)
     .padding(.bottom, 8)
     .frame(width: 360)
+    .alert(
+      "Open at Login Could Not Be Changed",
+      isPresented: Binding(
+        get: { loginError != nil }, set: { if !$0 { loginError = nil } }
+      )
+    ) {
+      Button("OK") { loginError = nil }
+    } message: {
+      Text(loginError ?? "")
+    }
     .onAppear {
       filterManager.refreshStatus()
       loginItemController.refresh()
@@ -67,7 +78,7 @@ struct MenuBarContentView: View {
           .font(.caption)
 
           Button("Cancel Open at Login Request") {
-            loginItemController.setEnabled(false)
+            loginError = loginItemController.setEnabled(false)
           }
           .buttonStyle(.link)
           .font(.caption)
@@ -140,10 +151,9 @@ struct MenuBarContentView: View {
           isOn: Binding(
             get: { loginItemController.status == .enabled },
             set: { enabled in
+              loginError = loginItemController.setEnabled(enabled)
               if enabled && loginItemController.status == .requiresApproval {
                 SMAppService.openSystemSettingsLoginItems()
-              } else {
-                loginItemController.setEnabled(enabled)
               }
             }
           )
@@ -181,8 +191,8 @@ struct MenuBarContentView: View {
   }
 
   private var loginItemWarning: String? {
-    if let errorMessage = loginItemController.errorMessage {
-      return "Open at Login couldn't be changed: \(errorMessage)"
+    if loginItemController.hasExplicitOptOut && loginItemController.isRequested {
+      return "Foqos may still open at login. Turn it off in Login Items Settings."
     }
 
     switch loginItemController.status {

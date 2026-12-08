@@ -6,7 +6,7 @@ import SwiftUI
 final class FoqosOnboardingWindowController: NSObject, ObservableObject, NSWindowDelegate {
   private static let completionKey = "hasCompletedMacOnboarding"
 
-  @Published private(set) var isCompleted = UserDefaults.standard.bool(forKey: completionKey)
+  var isCompleted: Bool { UserDefaults.standard.bool(forKey: Self.completionKey) }
 
   private let filterManager: FoqosFilterManager
   private let loginItemController: FoqosLoginItemController
@@ -56,6 +56,9 @@ final class FoqosOnboardingWindowController: NSObject, ObservableObject, NSWindo
       onComplete: { [weak self] in
         self?.completeOnboarding()
       },
+      onSkip: { [weak self] in
+        self?.completeOnboarding(skip: true)
+      },
       onDismiss: { [weak self] in
         self?.windowController?.close()
       }
@@ -91,14 +94,21 @@ final class FoqosOnboardingWindowController: NSObject, ObservableObject, NSWindo
     NSApplication.shared.activate(ignoringOtherApps: true)
   }
 
-  private func completeOnboarding() {
-    if let warning = loginItemController.completeFirstSetup(isCompleted: isCompleted) {
+  private func completeOnboarding(skip: Bool = false) {
+    if let warning = loginItemController.completeFirstSetup(isCompleted: isCompleted, skip: skip) {
       let alert = NSAlert()
-      alert.messageText = "Open at Login Is Not Enabled"
+      alert.messageText =
+        warning == .cancellation
+        ? "Open at Login Could Not Be Turned Off" : "Open at Login Is Not Enabled"
       switch warning {
       case .approval:
         alert.informativeText =
           "Approve Foqos in Login Items so it can open after a restart. You can continue setup now."
+        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: "Open Login Items Settings")
+      case .cancellation:
+        alert.informativeText =
+          "Foqos may still open at login. Turn it off in Login Items Settings or try again from the Foqos menu."
         alert.addButton(withTitle: "Continue")
         alert.addButton(withTitle: "Open Login Items Settings")
       case .failure(let message):
@@ -110,14 +120,13 @@ final class FoqosOnboardingWindowController: NSObject, ObservableObject, NSWindo
           "Foqos may miss iPhone updates after a restart. You can change Open at Login from the Foqos menu."
         alert.addButton(withTitle: "Continue")
       }
-      if alert.runModal() == .alertSecondButtonReturn, warning == .approval {
+      if alert.runModal() == .alertSecondButtonReturn {
         SMAppService.openSystemSettingsLoginItems()
       }
     }
     MacDiagnostics.shared.record(
       "onboarding.completed", "User completed onboarding with the filter enabled.")
     UserDefaults.standard.set(true, forKey: Self.completionKey)
-    isCompleted = true
     windowController?.close()
   }
 

@@ -8,6 +8,7 @@ struct MacOnboardingView: View {
   @EnvironmentObject private var onboardingController: FoqosOnboardingWindowController
 
   let onComplete: () -> Void
+  let onSkip: () -> Void
   let onDismiss: () -> Void
 
   var body: some View {
@@ -83,9 +84,15 @@ struct MacOnboardingView: View {
       .disabled(isWorking)
       .frame(maxWidth: 390)
 
-      DiagnosticsExportButton()
-        .buttonStyle(.link)
-        .padding(.top, 12)
+      HStack(spacing: 12) {
+        DiagnosticsExportButton().buttonStyle(.link)
+        if filterManager.status == .enabled && !onboardingController.isCompleted
+          && !loginItemController.hasExplicitOptOut
+        {
+          Button("Finish without Open at Login", action: onSkip).buttonStyle(.link)
+        }
+      }
+      .padding(.top, 12)
     }
     .padding(.horizontal, 48)
     .padding(.vertical, 38)
@@ -176,6 +183,9 @@ struct MacOnboardingView: View {
   }
 
   private var loginStepDetail: String? {
+    if loginItemController.hasExplicitOptOut && loginItemController.isRequested {
+      return "Turn off Foqos in Login Items to cancel its remaining request."
+    }
     switch loginItemController.status {
     case .enabled:
       return nil
@@ -308,7 +318,7 @@ private struct SetupProgressRow: View {
   let filterManager = FoqosFilterManager()
   let loginItemController = FoqosLoginItemController()
 
-  MacOnboardingView(onComplete: {}, onDismiss: {})
+  MacOnboardingView(onComplete: {}, onSkip: {}, onDismiss: {})
     .environmentObject(filterManager)
     .environmentObject(loginItemController)
     .environmentObject(
