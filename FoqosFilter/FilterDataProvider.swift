@@ -9,7 +9,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     category: "filter"
   )
   private let stateLock = NSLock()
-  private var activeWebFlows: [UUID: NEFilterSocketFlow] = [:]
+  private var activeWebFlows = TrackedWebFlows<NEFilterSocketFlow>()
   private var configurationObservation: NSKeyValueObservation?
   private var outboundBuffers: [UUID: Data] = [:]
   private var rules = FilterRules.disabled
@@ -47,15 +47,20 @@ final class FilterDataProvider: NEFilterDataProvider {
   }
 
   override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
-    let verdict = newFlowVerdict(for: flow, rules: currentRules)
+    let socketFlow = flow as? NEFilterSocketFlow
+    let isTrackedWebFlow = socketFlow.map(isWebFlow) ?? false
+    let hostname = hostname(for: flow)
+    stateLock.lock()
+    if let socketFlow, isTrackedWebFlow {
+      activeWebFlows.track(socketFlow, name: hostname, for: flow.identifier)
+    }
+    let rules = self.rules
+    stateLock.unlock()
 
-    if let socketFlow = flow as? NEFilterSocketFlow, isWebFlow(socketFlow) {
-      stateLock.lock()
-      activeWebFlows[flow.identifier] = socketFlow
-      stateLock.unlock()
+    let verdict = newFlowVerdict(for: flow, hostname: hostname, rules: rules)
+    if isTrackedWebFlow {
       verdict.shouldReport = true
     }
-
     return verdict
   }
 
@@ -65,7 +70,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     }
 
     stateLock.lock()
-    activeWebFlows.removeValue(forKey: identifier)
+    activeWebFlows.remove(identifier)
     outboundBuffers.removeValue(forKey: identifier)
     stateLock.unlock()
   }
@@ -86,7 +91,11 @@ final class FilterDataProvider: NEFilterDataProvider {
 
     switch TLSClientHelloParser.parse(data) {
     case .hostname(let hostname):
-      removeBuffer(for: flow)
+      stateLock.lock()
+      outboundBuffers.removeValue(forKey: flow.identifier)
+      activeWebFlows.learn(hostname, for: flow.identifier)
+      let rules = self.rules
+      stateLock.unlock()
       return dataVerdict(for: hostname, rules: rules)
 
     case .needMoreData(let byteCount):
@@ -108,21 +117,26 @@ final class FilterDataProvider: NEFilterDataProvider {
   }
 
   private func reloadRules() {
-    let updatedRules = configuredRules
-
     stateLock.lock()
-    let shouldResetFlows = updatedRules.isEnabled && updatedRules != rules
-    rules = updatedRules
-    let flowsToReset = shouldResetFlows ? Array(activeWebFlows.values) : []
+    let updatedRules = configuredRules
+    let flowsToReset = replaceRules(with: updatedRules)
+    let keptCount = activeWebFlows.count
     stateLock.unlock()
 
     logger.notice(
-      "Rules updated: enabled=\(updatedRules.isEnabled) domains=\(updatedRules.domains.count) reset_flows=\(flowsToReset.count)"
+      "Rules updated: enabled=\(updatedRules.isEnabled) domains=\(updatedRules.domains.count) reset_flows=\(flowsToReset.count) kept_flows=\(keptCount)"
     )
 
     for flow in flowsToReset {
       update(flow, using: .drop(), for: .any)
     }
+  }
+
+  // Caller holds stateLock while reading the effective rules and selecting flows.
+  private func replaceRules(with effective: FilterRules) -> [NEFilterSocketFlow] {
+    let previous = rules
+    rules = effective
+    return activeWebFlows.removeFlowsToClose(from: previous, to: effective)
   }
 
   private var currentRules: FilterRules {
@@ -148,6 +162,7 @@ final class FilterDataProvider: NEFilterDataProvider {
 
   private func newFlowVerdict(
     for flow: NEFilterFlow,
+    hostname: String?,
     rules: FilterRules
   ) -> NEFilterNewFlowVerdict {
     guard rules.isEnabled else {
@@ -168,7 +183,6 @@ final class FilterDataProvider: NEFilterDataProvider {
       return .allow()
     }
 
-    let hostname = hostname(for: flow)
     switch WebFlowDecision.evaluate(
       hostname: hostname, port: endpoint.port, socketProtocol: socketFlow.socketProtocol,
       rules: rules
@@ -191,7 +205,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     for hostname: String,
     rules: FilterRules
   ) -> NEFilterDataVerdict {
-    guard rules.shouldBlock(hostname) else {
+    guard rules.isEnabled && rules.shouldBlock(hostname) else {
       return .allow()
     }
 

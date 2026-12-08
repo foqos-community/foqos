@@ -1,4 +1,5 @@
 import Darwin
+import Foundation
 
 enum WebFlowDecision: Equatable {
   case allow
@@ -23,5 +24,48 @@ enum WebFlowDecision: Equatable {
     default:
       return .allow
     }
+  }
+}
+
+struct TrackedWebFlows<Flow> {
+  // Zone uses an 8,192-entry bound for tracked flows.
+  static var maximumCount: Int { 8_192 }
+
+  private struct Entry {
+    let flow: Flow
+    var name: String?
+  }
+
+  private var entries: [UUID: Entry] = [:]
+
+  var count: Int { entries.count }
+
+  mutating func track(_ flow: Flow, name: String?, for id: UUID) {
+    guard entries[id] != nil || entries.count < Self.maximumCount else { return }
+    entries[id] = Entry(flow: flow, name: name)
+  }
+
+  mutating func learn(_ name: String, for id: UUID) {
+    entries[id]?.name = name
+  }
+
+  mutating func remove(_ id: UUID) {
+    entries.removeValue(forKey: id)
+  }
+
+  mutating func removeAll() {
+    entries.removeAll()
+  }
+
+  mutating func removeFlowsToClose(from old: FilterRules, to new: FilterRules) -> [Flow] {
+    guard new.isEnabled && old != new else { return [] }
+    let ids = entries.compactMap { id, entry -> UUID? in
+      guard let name = entry.name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      else {
+        return old.isEnabled ? nil : id
+      }
+      return new.shouldBlock(name) && !(old.isEnabled && old.shouldBlock(name)) ? id : nil
+    }
+    return ids.compactMap { entries.removeValue(forKey: $0)?.flow }
   }
 }
