@@ -5,6 +5,7 @@ import SwiftUI
 struct FoqosMacApp: App {
   @NSApplicationDelegateAdaptor(FoqosMacAppDelegate.self) private var appDelegate
 
+  @StateObject private var tabBlocker: BrowserTabBlocker
   @StateObject private var controller: FoqosMacController
   @StateObject private var filterManager: FoqosFilterManager
   @StateObject private var onboardingController: FoqosOnboardingWindowController
@@ -19,10 +20,13 @@ struct FoqosMacApp: App {
     MacDiagnostics.shared.record(
       "app.launched", "Foqos Mac launched; local diagnostics are active.", fields: appFields)
     MacDiagnostics.shared.updateState("app", fields: appFields)
+    let tabBlocker = BrowserTabBlocker()
+    _tabBlocker = StateObject(wrappedValue: tabBlocker)
     let filterManager = FoqosFilterManager()
     let onboardingController = FoqosOnboardingWindowController(filterManager: filterManager)
     _filterManager = StateObject(wrappedValue: filterManager)
-    _controller = StateObject(wrappedValue: FoqosMacController(filterManager: filterManager))
+    _controller = StateObject(
+      wrappedValue: FoqosMacController(filterManager: filterManager, tabBlocker: tabBlocker))
     _onboardingController = StateObject(wrappedValue: onboardingController)
     _updaterController = StateObject(wrappedValue: FoqosUpdaterController())
     appDelegate.configure(
@@ -58,6 +62,7 @@ struct FoqosMacApp: App {
     MenuBarExtra {
       MenuBarContentView()
         .environmentObject(controller)
+        .environmentObject(tabBlocker)
         .environmentObject(filterManager)
         .environmentObject(onboardingController)
         .environmentObject(updaterController)

@@ -1,0 +1,122 @@
+import Foundation
+import XCTest
+
+final class BrowserTabPolicyTests: XCTestCase {
+  private let page = URL(fileURLWithPath: "/fixture/Blocked.html")
+  private let browser = SupportedBrowser.all[0]
+
+  func testHostMatchingAndDisabledRules() {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    XCTAssertEqual(policy.blockedHost(in: "https://old.reddit.com/r/x"), "old.reddit.com")
+    for address in [
+      "https://notreddit.com", "file:///Blocked.html#reddit.com", "about:blank", "https://",
+      "http://example.com",
+    ] {
+      XCTAssertNil(policy.blockedHost(in: address))
+    }
+    policy.update(.disabled)
+    XCTAssertNil(policy.blockedHost(in: "https://reddit.com"))
+  }
+
+  func testSweepRechecksNavigationAndPolicy() throws {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    let fixture = FixtureTransport()
+    fixture.addresses = [
+      1: ["https://reddit.com/a", "https://reddit.com/a"],
+      2: ["https://reddit.com/a", "https://example.com"], 3: ["https://reddit.com/a"],
+    ]
+    fixture.onRead = { tab in if tab == 3 { policy.update(.disabled) } }
+    try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+    XCTAssertEqual(fixture.writes.count, 1)
+    XCTAssertEqual(URLComponents(string: fixture.writes[0])?.fragment, "reddit.com")
+  }
+
+  func testVanishedTabDoesNotStopLaterWindow() throws {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    let fixture = FixtureTransport()
+    fixture.addresses = [2: ["https://reddit.com", "https://reddit.com"]]
+    try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+    XCTAssertEqual(fixture.writes.count, 1)
+  }
+
+  func testChangedRulesPreventPendingWrite() throws {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    let fixture = FixtureTransport()
+    fixture.addresses = [1: ["https://reddit.com", "https://reddit.com"]]
+    var reads = 0
+    fixture.onRead = { _ in
+      reads += 1
+      if reads == 2 { policy.update(FilterRules(isEnabled: true, domains: ["other.example"])) }
+    }
+    try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+    XCTAssertTrue(fixture.writes.isEmpty)
+  }
+
+  func testFragmentCannotChangePagePathOrQuery() throws {
+    let result = try XCTUnwrap(BrowserTabPolicy.blockedPageURL(base: page, host: "evil#x?y"))
+    let components = try XCTUnwrap(URLComponents(url: result, resolvingAgainstBaseURL: false))
+    XCTAssertEqual(components.path, "/fixture/Blocked.html")
+    XCTAssertNil(components.query)
+    XCTAssertEqual(components.fragment, "evil#x?y")
+  }
+
+  func testBrowserTableMatchesSandboxEntitlements() throws {
+    let expected: Set<String> = [
+      "com.apple.Safari", "com.google.Chrome", "company.thebrowser.dia",
+      "company.thebrowser.Browser", "com.brave.Browser", "com.microsoft.edgemac",
+      "com.operasoftware.Opera", "net.imput.helium",
+    ]
+    XCTAssertEqual(Set(SupportedBrowser.all.map(\.id)), expected)
+    let codes = Dictionary(
+      uniqueKeysWithValues: SupportedBrowser.all.map {
+        ($0.id, "\($0.windowClass)/\($0.tabClass)/\($0.urlProperty)")
+      })
+    XCTAssertEqual(codes["com.apple.Safari"], "cwin/bTab/pURL")
+    XCTAssertEqual(codes["company.thebrowser.Browser"], "WiND/tAbB/URL ")
+    XCTAssertEqual(codes["company.thebrowser.dia"], "cwin/DiaT/URL ")
+    for id in expected.subtracting([
+      "com.apple.Safari", "company.thebrowser.Browser", "company.thebrowser.dia",
+    ]) {
+      XCTAssertEqual(codes[id], "cwin/CrTb/URL ")
+    }
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent()
+    for name in ["FoqosMac.entitlements", "FoqosMac.Debug.entitlements"] {
+      let data = try Data(contentsOf: root.appendingPathComponent("FoqosMac/\(name)"))
+      let plist = try XCTUnwrap(
+        PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+      XCTAssertEqual(plist["com.apple.security.app-sandbox"] as? Bool, true)
+      XCTAssertEqual(plist["com.apple.security.automation.apple-events"] as? Bool, true)
+      XCTAssertEqual(
+        Set(
+          try XCTUnwrap(plist["com.apple.security.temporary-exception.apple-events"] as? [String])),
+        expected)
+    }
+  }
+}
+
+private final class FixtureTransport: BrowserTransport {
+  var addresses: [Int: [String]] = [:]
+  var writes: [String] = []
+  var onRead: ((Int) -> Void)?
+  func windows(_ browser: SupportedBrowser) throws -> [Int] { [0, 1] }
+  func tabs(_ browser: SupportedBrowser, window: Int) throws -> [Int] {
+    window == 0 ? [1] : [2, 3]
+  }
+  func address(_ browser: SupportedBrowser, tab: Int) throws -> String? {
+    onRead?(tab)
+    guard var values = addresses[tab], !values.isEmpty else {
+      throw NSError(domain: NSOSStatusErrorDomain, code: -1728)
+    }
+    let value = values.removeFirst()
+    addresses[tab] = values
+    return value
+  }
+  func setAddress(_ address: String, browser: SupportedBrowser, tab: Int) throws {
+    writes.append(address)
+  }
+}

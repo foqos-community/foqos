@@ -197,6 +197,13 @@ previous iOS `vVERSION` tag as their baseline rather than the latest `mac-vVERSI
 push triggers the repository's configured Xcode Cloud workflow. The entire release is performed
 locally, so no GitHub Actions workflow needs permission to bypass `main` branch protection.
 
+### Browser tab control
+
+During a synced session, Foqos can redirect open blocked tabs in Safari, Google Chrome, Dia,
+Arc, Brave, Microsoft Edge, Opera, and Helium. Allow Automation for each browser from the Mac
+menu. The iPhone controls when the session ends. If access is denied or a browser is unsupported,
+the network filter still applies but open tabs cannot be redirected.
+
 ### Mac Releases
 
 Foqos for Mac is distributed as a notarized DMG attached to a GitHub release. Sparkle reads
