@@ -91,6 +91,31 @@ final class FoqosLoginItemControllerTests: XCTestCase {
     XCTAssertEqual(fake.status, .notRegistered)
   }
 
+  func testGivenFailedOptIn_WhenSetupCompleted_ThenRetriesRegistration() {
+    let fake = FakeService()
+    fake.error = NSError(domain: "fixture", code: 1)
+    let controller = makeController(fake)
+    controller.setEnabled(true)
+    XCTAssertEqual(fake.registerCount, 1)
+    XCTAssertNotNil(controller.errorMessage)
+    fake.error = nil
+    makeController(fake).completeFirstSetup()
+    XCTAssertEqual(fake.registerCount, 2)
+    XCTAssertEqual(fake.status, .enabled)
+  }
+
+  func testGivenOptOutThenOptInFails_WhenSetupCompleted_ThenRetries() {
+    let fake = FakeService()
+    let controller = makeController(fake)
+    controller.setEnabled(false)
+    fake.error = NSError(domain: "fixture", code: 1)
+    controller.setEnabled(true)
+    fake.error = nil
+    controller.completeFirstSetup()
+    XCTAssertEqual(fake.registerCount, 2)
+    XCTAssertEqual(fake.status, .enabled)
+  }
+
   func testGivenNoChoice_WhenSetupCompleted_ThenRequestsLogin() {
     let fake = FakeService()
     makeController(fake).completeFirstSetup()

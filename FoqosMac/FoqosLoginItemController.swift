@@ -20,7 +20,7 @@ final class FoqosLoginItemController: ObservableObject {
   @Published private(set) var status: SMAppService.Status
   @Published private(set) var errorMessage: String?
 
-  private static let choiceKey = "hasChosenMacOpenAtLogin"
+  private static let optOutKey = "hasOptedOutMacOpenAtLogin"
 
   private let defaults: UserDefaults
   private let service: Service
@@ -39,7 +39,7 @@ final class FoqosLoginItemController: ObservableObject {
     updateDiagnosticState()
   }
 
-  var hasMadeChoice: Bool { defaults.bool(forKey: Self.choiceKey) }
+  var hasExplicitOptOut: Bool { defaults.bool(forKey: Self.optOutKey) }
 
   /// Foqos asked to open at login: either it will, or macOS is waiting for the user's approval.
   var isRequested: Bool {
@@ -65,12 +65,12 @@ final class FoqosLoginItemController: ObservableObject {
   }
 
   func completeFirstSetup() {
-    guard !hasMadeChoice, !isRequested else { return }
+    guard !hasExplicitOptOut, !isRequested else { return }
     updateEnabled(true)
   }
 
   func setEnabled(_ enabled: Bool) {
-    defaults.set(true, forKey: Self.choiceKey)
+    defaults.set(!enabled, forKey: Self.optOutKey)
     updateEnabled(enabled)
   }
 
