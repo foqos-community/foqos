@@ -13,8 +13,23 @@ final class FilterDataProvider: NEFilterDataProvider {
   private var configurationObservation: NSKeyValueObservation?
   private var outboundBuffers: [UUID: Data] = [:]
   private var rules = FilterRules.disabled
+  private var rulesAreValid = false
+  private var settingsReady = false
+  private var startGeneration = 0
+
+  var appliedRulesDigest: String? {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return settingsReady && rulesAreValid ? rules.digest : nil
+  }
 
   override func startFilter(completionHandler: @escaping (Error?) -> Void) {
+    stateLock.lock()
+    startGeneration += 1
+    let generation = startGeneration
+    settingsReady = false
+    stateLock.unlock()
+    FilterStatusListener.shared.setProvider(self)
     configurationObservation = observe(\.filterConfiguration, options: [.new]) {
       [weak self] _, _ in
       self?.reloadRules()
@@ -22,7 +37,12 @@ final class FilterDataProvider: NEFilterDataProvider {
     reloadRules()
 
     apply(NEFilterSettings(rules: [], defaultAction: .filterData)) {
-      [logger] error in
+      [weak self, logger] error in
+      if let self {
+        self.stateLock.lock()
+        if self.startGeneration == generation { self.settingsReady = error == nil }
+        self.stateLock.unlock()
+      }
       if let error {
         logger.error("Unable to apply filter settings: \(error.localizedDescription)")
       }
@@ -34,6 +54,11 @@ final class FilterDataProvider: NEFilterDataProvider {
     with reason: NEProviderStopReason,
     completionHandler: @escaping () -> Void
   ) {
+    stateLock.lock()
+    settingsReady = false
+    startGeneration += 1
+    stateLock.unlock()
+    FilterStatusListener.shared.setProvider(nil)
     configurationObservation?.invalidate()
     configurationObservation = nil
 
@@ -108,11 +133,13 @@ final class FilterDataProvider: NEFilterDataProvider {
   }
 
   private func reloadRules() {
-    let updatedRules = configuredRules
+    let decodedRules = configuredRules
+    let updatedRules = decodedRules ?? .disabled
 
     stateLock.lock()
     let shouldResetFlows = updatedRules.isEnabled && updatedRules != rules
     rules = updatedRules
+    rulesAreValid = decodedRules != nil
     let flowsToReset = shouldResetFlows ? Array(activeWebFlows.values) : []
     stateLock.unlock()
 
@@ -133,16 +160,19 @@ final class FilterDataProvider: NEFilterDataProvider {
     return rules
   }
 
-  private var configuredRules: FilterRules {
+  private var configuredRules: FilterRules? {
     guard
       let data = filterConfiguration.vendorConfiguration?[
         FilterRules.vendorConfigurationKey
       ] as? Data,
       let rules = try? JSONDecoder().decode(FilterRules.self, from: data)
     else {
-      return .disabled
+      return nil
     }
 
+    guard rules == FilterRules(isEnabled: rules.isEnabled, domains: rules.domains) else {
+      return nil
+    }
     return rules
   }
 
