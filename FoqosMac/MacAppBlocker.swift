@@ -114,6 +114,6 @@ final class MacAppBlocker {
     guard let url = app.applicationURL?.resolvingSymlinksInPath().standardizedFileURL else {
       return false
     }
-    return url.path != "/System" && !url.path.hasPrefix("/System/")
+    return !MacAppSettingsModel.isSystemService(url)
   }
 }

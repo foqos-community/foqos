@@ -122,12 +122,21 @@ final class MacAppBlockingTests: XCTestCase {
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
     XCTAssertEqual(app.terminateCount, 0)
     app.processIdentifier = 43
-    app.applicationURL = URL(fileURLWithPath: "/System/Applications/Other.app")
+    app.applicationURL = URL(fileURLWithPath: "/System/Library/CoreServices/Other.app")
     blocker.consider(app)
     XCTAssertEqual(app.terminateCount, 0)
     app.applicationURL = nil
     blocker.consider(app)
     XCTAssertEqual(app.terminateCount, 0)
+  }
+
+  func testRegularBuiltInAppCanBeBlocked() {
+    let app = FakeApp()
+    app.applicationURL = URL(fileURLWithPath: "/System/Applications/Example.app")
+    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 99)
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    XCTAssertEqual(app.terminateCount, 1)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
   }
 
   func testProtectedAndNonRegularAppsAreNeverTerminated() {

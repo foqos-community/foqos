@@ -26,7 +26,6 @@ final class MacAppSettingsModel: ObservableObject {
   @Published private(set) var isEnforcing = false
   @Published private(set) var isPausedOrOnBreak = false
   @Published private(set) var errorMessage: String?
-  @Published private(set) var lastEventMessage: String?
   var onChange: (() -> Void)?
 
   private let defaults: UserDefaults?
@@ -52,7 +51,7 @@ final class MacAppSettingsModel: ObservableObject {
   static func preview(
     profiles: [MacAppProfile], selections: [UUID: [MacAppSelection]],
     isEditingLocked: Bool, isEnforcing: Bool, errorMessage: String? = nil,
-    lastEventMessage: String? = nil, isPausedOrOnBreak: Bool = false
+    isPausedOrOnBreak: Bool = false
   ) -> MacAppSettingsModel {
     let model = MacAppSettingsModel(preview: ())
     model.profiles = profiles
@@ -61,7 +60,6 @@ final class MacAppSettingsModel: ObservableObject {
     model.isEnforcing = isEnforcing
     model.isPausedOrOnBreak = isPausedOrOnBreak
     model.errorMessage = errorMessage
-    model.lastEventMessage = lastEventMessage
     return model
   }
 
@@ -93,6 +91,11 @@ final class MacAppSettingsModel: ObservableObject {
     self.isPausedOrOnBreak = isPausedOrOnBreak
   }
 
+  static func isSystemService(_ url: URL) -> Bool {
+    let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+    return path == "/System/Library" || path.hasPrefix("/System/Library/")
+  }
+
   private static func flag(_ key: String, in bundle: Bundle) -> Bool {
     let value = bundle.object(forInfoDictionaryKey: key)
     if let number = value as? NSNumber { return number.boolValue }
@@ -107,7 +110,7 @@ final class MacAppSettingsModel: ObservableObject {
     }
     for url in urls {
       let resolved = url.resolvingSymlinksInPath().standardizedFileURL
-      guard !resolved.path.hasPrefix("/System/"), resolved.path != "/System",
+      guard !Self.isSystemService(resolved),
         resolved.pathExtension.lowercased() == "app", let bundle = Bundle(url: resolved),
         bundle.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL",
         let id = bundle.bundleIdentifier, !id.isEmpty,
