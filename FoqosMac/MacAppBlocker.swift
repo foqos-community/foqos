@@ -48,6 +48,9 @@ final class MacAppBlocker {
   private var bundleIDs: Set<String> = []
   private var pending: [PendingQuit] = []
   private var failedApps: [any MacRunningApplication] = []
+  #if DEBUG
+    var pendingQuitTasks: [Task<Void, Never>] { pending.map(\.task) }
+  #endif
 
   init(
     runningApplications: @escaping () -> [any MacRunningApplication],
