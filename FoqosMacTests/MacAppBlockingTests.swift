@@ -298,13 +298,72 @@ final class MacAppBlockingTests: XCTestCase {
       profiles: [MacAppProfile(id: id, name: "Work")], selections: [:],
       lockedProfileID: id, isEnforcing: true)
     model.setState(isLocked: true, profileID: id, isEnforcing: true, sessionID: "one")
-    model.reportFailure()
+    model.setQuitFailure(true)
     model.setState(isLocked: false, profileID: nil, isEnforcing: false)
-    XCTAssertNil(model.errorMessage)
+    XCTAssertNil(model.quitFailureMessage)
     model.addApplications(at: [], to: UUID())
     XCTAssertNotNil(model.errorMessage)
     model.setState(isLocked: false, profileID: nil, isEnforcing: false)
     XCTAssertNotNil(model.errorMessage)
+  }
+
+  func testPickerErrorsDoNotClearQuitFailure() {
+    let id = UUID()
+    let model = MacAppSettingsModel.preview(
+      profiles: [MacAppProfile(id: id, name: "Work")], selections: [:],
+      lockedProfileID: id, isEnforcing: true)
+    model.setState(isLocked: true, profileID: id, isEnforcing: true, sessionID: "one")
+    model.setQuitFailure(true)
+    model.clearError()
+    XCTAssertNotNil(model.quitFailureMessage)
+    model.addApplications(at: [], to: UUID())
+    XCTAssertNotNil(model.errorMessage)
+    XCTAssertNotNil(model.quitFailureMessage)
+    model.clearError()
+    XCTAssertNil(model.errorMessage)
+    XCTAssertNotNil(model.quitFailureMessage)
+    model.setState(isLocked: false, profileID: nil, isEnforcing: false)
+    XCTAssertNil(model.quitFailureMessage)
+  }
+
+  func testFailureRemainsUntilAllAffectedAppsExit() async {
+    let first = FakeApp()
+    let second = FakeApp()
+    var apps: [any MacRunningApplication] = [first, second]
+    var changed: (() -> Void)?
+    var states: [Bool] = []
+    let failed = expectation(description: "both apps failed to exit")
+    failed.expectedFulfillmentCount = 2
+    let cleared = expectation(description: "failures cleared")
+    var failureCount = 0
+    let blocker = MacAppBlocker(
+      runningApplications: { apps },
+      observeChanges: { callback in
+        changed = callback
+        return {}
+      },
+      sleep: {},
+      onFailure: {
+        failureCount += 1
+        if failureCount <= 2 { failed.fulfill() }
+      },
+      onFailuresChanged: { state in
+        states.append(state)
+        if !state { cleared.fulfill() }
+      })
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    await fulfillment(of: [failed], timeout: 1)
+    XCTAssertEqual(states, [true])
+    first.isTerminated = true
+    apps = [second]
+    changed?()
+    await Task.yield()
+    XCTAssertEqual(states, [true])
+    second.isTerminated = true
+    apps = []
+    changed?()
+    await fulfillment(of: [cleared], timeout: 1)
+    XCTAssertEqual(states, [true, false])
   }
 
   func testGracefulExitDoesNotForceQuit() async {

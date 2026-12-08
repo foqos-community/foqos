@@ -45,11 +45,11 @@ final class MacAppSettingsModel: ObservableObject {
   @Published private(set) var isEnforcing = false
   @Published private(set) var isPausedOrOnBreak = false
   @Published private(set) var errorMessage: String?
+  @Published private(set) var quitFailureMessage: String?
   var onChange: (() -> Void)?
 
   private let defaults: UserDefaults?
   private var isReadable = true
-  private var isBlockingFailure = false
   private var enforcementSessionID: String?
 
   init(defaults: UserDefaults = .standard) {
@@ -72,7 +72,7 @@ final class MacAppSettingsModel: ObservableObject {
   static func preview(
     profiles: [MacAppProfile], selections: [UUID: [MacAppSelection]],
     lockedProfileID: UUID?, isEnforcing: Bool, errorMessage: String? = nil,
-    isPausedOrOnBreak: Bool = false
+    isPausedOrOnBreak: Bool = false, quitFailureMessage: String? = nil
   ) -> MacAppSettingsModel {
     let model = MacAppSettingsModel(preview: ())
     model.profiles = profiles
@@ -81,6 +81,7 @@ final class MacAppSettingsModel: ObservableObject {
     model.isEnforcing = isEnforcing
     model.isPausedOrOnBreak = isPausedOrOnBreak
     model.errorMessage = errorMessage
+    model.quitFailureMessage = quitFailureMessage
     return model
   }
 
@@ -115,12 +116,10 @@ final class MacAppSettingsModel: ObservableObject {
     sessionID: String? = nil
   ) {
     let newLockedProfileID = isLocked ? profileID : nil
-    if isBlockingFailure
-      && (!isEnforcing || lockedProfileID != newLockedProfileID
-        || enforcementSessionID != sessionID)
+    if !isEnforcing || lockedProfileID != newLockedProfileID
+      || enforcementSessionID != sessionID
     {
-      errorMessage = nil
-      isBlockingFailure = false
+      quitFailureMessage = nil
     }
     lockedProfileID = newLockedProfileID
     isLockUnidentified = isLocked && profileID == nil
@@ -153,7 +152,6 @@ final class MacAppSettingsModel: ObservableObject {
 
   func addApplications(at urls: [URL], to profileID: UUID) {
     guard isReadable, profiles.contains(where: { $0.id == profileID }) else {
-      isBlockingFailure = false
       errorMessage = "Couldn't update Mac app settings."
       return
     }
@@ -176,7 +174,6 @@ final class MacAppSettingsModel: ObservableObject {
       }
     }
     if !rejectedNames.isEmpty {
-      isBlockingFailure = false
       let names = ListFormatter.localizedString(byJoining: rejectedNames)
       errorMessage = "Couldn't add \(names)."
     }
@@ -188,7 +185,6 @@ final class MacAppSettingsModel: ObservableObject {
     guard isReadable, !isEditingLocked(for: profileID),
       profiles.contains(where: { $0.id == profileID })
     else {
-      isBlockingFailure = false
       errorMessage =
         isEditingLocked(for: profileID)
         ? "End the session on your iPhone to remove apps." : "Couldn't update Mac app settings."
@@ -201,11 +197,9 @@ final class MacAppSettingsModel: ObservableObject {
 
   func clearError() {
     errorMessage = nil
-    isBlockingFailure = false
   }
-  func reportFailure() {
-    errorMessage = "Couldn't quit a blocked app."
-    isBlockingFailure = true
+  func setQuitFailure(_ hasFailure: Bool) {
+    quitFailureMessage = hasFailure ? "Couldn't quit a blocked app." : nil
   }
 
   private func save() {
@@ -215,7 +209,6 @@ final class MacAppSettingsModel: ObservableObject {
         try JSONEncoder().encode(DataModel(profiles: profiles, selections: selections)),
         forKey: Self.storageKey)
     } catch {
-      isBlockingFailure = false
       errorMessage = "Couldn't save Mac app settings."
     }
   }

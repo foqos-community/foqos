@@ -39,6 +39,7 @@ final class MacAppBlocker {
   private let currentApplication: (any MacRunningApplication)?
   private var stopObserving: (() -> Void)?
   private let onFailure: () -> Void
+  private let onFailuresChanged: (Bool) -> Void
   private let isCurrent: () -> Bool
   private var observerTokens: [NSObjectProtocol] = []
   private let center: NotificationCenter?
@@ -46,6 +47,7 @@ final class MacAppBlocker {
   private var sessionID: String?
   private var bundleIDs: Set<String> = []
   private var pending: [PendingQuit] = []
+  private var failedApps: [any MacRunningApplication] = []
 
   init(
     runningApplications: @escaping () -> [any MacRunningApplication],
@@ -54,6 +56,7 @@ final class MacAppBlocker {
     observeChanges: ((@escaping () -> Void) -> () -> Void)? = nil,
     sleep: @escaping Sleep = { try await Task.sleep(for: .milliseconds(800)) },
     onFailure: @escaping () -> Void = {},
+    onFailuresChanged: @escaping (Bool) -> Void = { _ in },
     isCurrent: @escaping () -> Bool = { true }
   ) {
     self.runningApplications = runningApplications
@@ -61,6 +64,7 @@ final class MacAppBlocker {
     self.currentApplication = currentApplication
     self.sleep = sleep
     self.onFailure = onFailure
+    self.onFailuresChanged = onFailuresChanged
     self.isCurrent = isCurrent
     stopObserving = observeChanges? { [weak self] in
       Task { @MainActor in self?.scanRunningApplications() }
@@ -86,6 +90,9 @@ final class MacAppBlocker {
   }
 
   func update(profileID: UUID?, sessionID: String?, bundleIDs: Set<String>) {
+    if self.profileID != profileID || self.sessionID != sessionID {
+      clearFailures()
+    }
     if self.profileID != profileID || self.sessionID != sessionID || self.bundleIDs != bundleIDs {
       for quit in pending { quit.task.cancel() }
       pending.removeAll()
@@ -98,7 +105,19 @@ final class MacAppBlocker {
 
   private func scanRunningApplications() {
     guard profileID != nil else { return }
-    for app in runningApplications() { consider(app) }
+    let apps = runningApplications()
+    let previouslyFailed = !failedApps.isEmpty
+    failedApps.removeAll { failed in
+      !eligible(failed) || !apps.contains { $0.isSameApplication(as: failed) }
+    }
+    if previouslyFailed && failedApps.isEmpty { onFailuresChanged(false) }
+    for app in apps { consider(app) }
+  }
+
+  private func clearFailures() {
+    guard !failedApps.isEmpty else { return }
+    failedApps.removeAll()
+    onFailuresChanged(false)
   }
 
   func consider(_ app: any MacRunningApplication) {
@@ -122,7 +141,14 @@ final class MacAppBlocker {
         guard !Task.isCancelled else { return }
       }
       self?.pending.removeAll { $0.id == id }
-      if self?.eligible(app) == true { self?.onFailure() }
+      if let self, self.eligible(app) {
+        if !self.failedApps.contains(where: { $0.isSameApplication(as: app) }) {
+          let wasEmpty = self.failedApps.isEmpty
+          self.failedApps.append(app)
+          if wasEmpty { self.onFailuresChanged(true) }
+        }
+        self.onFailure()
+      }
     }
     pending.append(PendingQuit(id: id, app: app, task: task))
     if !requested && app.isTerminated {

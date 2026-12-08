@@ -57,10 +57,12 @@ final class FoqosMacController: ObservableObject {
         }
         return { observation.invalidate() }
       },
-      onFailure: { [weak appSettings] in
-        appSettings?.reportFailure()
+      onFailure: {
         MacDiagnostics.shared.record(
           "apps.quit_failed", "Unable to force-quit a selected app.", level: .warning)
+      },
+      onFailuresChanged: { [weak appSettings] hasFailure in
+        appSettings?.setQuitFailure(hasFailure)
       },
       isCurrent: { [weak self] in
         MacBlockingPolicy.effectiveState(for: self?.syncedRecord, at: Date()) == .active
