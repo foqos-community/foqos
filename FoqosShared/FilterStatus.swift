@@ -27,17 +27,9 @@ extension FilterRules {
   }
 }
 
-struct AppliedRulesState {
-  private(set) var generation = 0
-  private(set) var isApplied = false
+struct RulesProbeGeneration {
+  private(set) var current = 0
 
-  mutating func invalidate() {
-    generation += 1
-    isApplied = false
-  }
-
-  mutating func receive(_ digest: String?, expected: String?, generation: Int) {
-    guard generation == self.generation else { return }
-    isApplied = digest != nil && expected != nil && digest == expected
-  }
+  mutating func invalidate() { current += 1 }
+  func accepts(_ generation: Int) -> Bool { generation == current }
 }

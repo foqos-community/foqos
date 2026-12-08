@@ -3,6 +3,7 @@ import Foundation
 final class FilterStatusListener: NSObject, NSXPCListenerDelegate, FilterStatusProtocol {
   static let shared = FilterStatusListener()
   private var listener: NSXPCListener?
+  private var clientRequirement: String?
   private let lock = NSLock()
   private weak var provider: FilterDataProvider?
 
@@ -10,9 +11,10 @@ final class FilterStatusListener: NSObject, NSXPCListenerDelegate, FilterStatusP
     guard let network = Bundle.main.infoDictionary?["NetworkExtension"] as? [String: Any],
       let service = network["NEMachServiceName"] as? String,
       let team = Bundle.main.object(forInfoDictionaryKey: "FoqosTeamIdentifier") as? String,
-      FilterStatusIdentity.requirement(identifier: "dev.ambitionsoftware.foqos.mac", team: team)
-        != nil
+      let requirement = FilterStatusIdentity.requirement(
+        identifier: "dev.ambitionsoftware.foqos.mac", team: team)
     else { return }
+    clientRequirement = requirement
     let listener = NSXPCListener(machServiceName: service)
     listener.delegate = self
     self.listener = listener
@@ -35,10 +37,7 @@ final class FilterStatusListener: NSObject, NSXPCListenerDelegate, FilterStatusP
   func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection)
     -> Bool
   {
-    guard let team = Bundle.main.object(forInfoDictionaryKey: "FoqosTeamIdentifier") as? String,
-      let requirement = FilterStatusIdentity.requirement(
-        identifier: "dev.ambitionsoftware.foqos.mac", team: team)
-    else { return false }
+    guard let requirement = clientRequirement else { return false }
     connection.setCodeSigningRequirement(requirement)
     connection.exportedInterface = NSXPCInterface(with: FilterStatusProtocol.self)
     connection.exportedObject = self

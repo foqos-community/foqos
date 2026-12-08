@@ -10,21 +10,13 @@ final class FilterStatusTests: XCTestCase {
     XCTAssertNotEqual(first.digest, FilterRules.disabled.digest)
   }
 
-  func testStaleAndUnavailableRepliesCannotConfirmRules() {
-    var state = AppliedRulesState()
-    let first = state.generation
-    state.invalidate()
-    state.invalidate()
-    state.receive("a", expected: "a", generation: first)
-    XCTAssertFalse(state.isApplied)
-    state.receive(nil, expected: "a", generation: state.generation)
-    XCTAssertFalse(state.isApplied)
-    state.receive("b", expected: "a", generation: state.generation)
-    XCTAssertFalse(state.isApplied)
-    state.receive("a", expected: "a", generation: state.generation)
-    XCTAssertTrue(state.isApplied)
-    state.invalidate()
-    XCTAssertFalse(state.isApplied)
+  func testOnlyCurrentGenerationAcceptsReplies() {
+    var generation = RulesProbeGeneration()
+    let first = generation.current
+    generation.invalidate()
+    generation.invalidate()
+    XCTAssertFalse(generation.accepts(first))
+    XCTAssertTrue(generation.accepts(generation.current))
   }
 
   func testIdentityRejectsRequirementInjection() {

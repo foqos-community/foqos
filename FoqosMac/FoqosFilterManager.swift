@@ -53,7 +53,7 @@ final class FoqosFilterManager: NSObject, ObservableObject {
 
   @Published private(set) var areRulesApplied = false
   private var statusRefreshID = UUID()
-  private var appliedState = AppliedRulesState()
+  private var probeGeneration = RulesProbeGeneration()
   private var lastReportedConfirmation: Bool?
   private var statusClient: FilterStatusClient?
   private var isStatusVisible = false
@@ -188,7 +188,7 @@ final class FoqosFilterManager: NSObject, ObservableObject {
   }
 
   private func invalidateAppliedRules() {
-    appliedState.invalidate()
+    probeGeneration.invalidate()
     lastReportedConfirmation = nil
     areRulesApplied = false
     retryWork?.cancel()
@@ -201,13 +201,12 @@ final class FoqosFilterManager: NSObject, ObservableObject {
     guard status == .enabled, !isSavingRules, statusClient == nil,
       let expected = latestRules?.digest
     else { return }
-    let generation = appliedState.generation
+    let generation = probeGeneration.current
     guard
       let client = FilterStatusClient(completion: { [weak self] digest in
-        guard let self, generation == self.appliedState.generation else { return }
+        guard let self, self.probeGeneration.accepts(generation) else { return }
         self.statusClient = nil
-        self.appliedState.receive(digest, expected: expected, generation: generation)
-        self.areRulesApplied = self.appliedState.isApplied
+        self.areRulesApplied = digest != nil && digest == expected
         if self.lastReportedConfirmation != self.areRulesApplied {
           self.lastReportedConfirmation = self.areRulesApplied
           self.diagnostics.record(

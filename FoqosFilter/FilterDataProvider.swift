@@ -164,16 +164,9 @@ final class FilterDataProvider: NEFilterDataProvider {
     guard
       let data = filterConfiguration.vendorConfiguration?[
         FilterRules.vendorConfigurationKey
-      ] as? Data,
-      let rules = try? JSONDecoder().decode(FilterRules.self, from: data)
-    else {
-      return nil
-    }
-
-    guard rules == FilterRules(isEnabled: rules.isEnabled, domains: rules.domains) else {
-      return nil
-    }
-    return rules
+      ] as? Data
+    else { return nil }
+    return try? JSONDecoder().decode(FilterRules.self, from: data)
   }
 
   private func newFlowVerdict(

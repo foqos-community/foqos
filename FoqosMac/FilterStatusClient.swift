@@ -7,10 +7,9 @@ final class FilterStatusClient {
   private var completion: ((String?) -> Void)?
 
   convenience init?(completion: @escaping (String?) -> Void) {
-    let url = Bundle.main.bundleURL.appendingPathComponent(
-      "Contents/Library/SystemExtensions/\(FilterStatusIdentity.extensionIdentifier).systemextension"
-    )
-    guard let bundle = Bundle(url: url),
+    guard
+      let bundle = FilterExtensionBundleLocator.bundle(
+        in: Bundle.main.bundleURL, extensionIdentifier: FilterStatusIdentity.extensionIdentifier),
       let team = bundle.object(forInfoDictionaryKey: "FoqosTeamIdentifier") as? String,
       let network = bundle.object(forInfoDictionaryKey: "NetworkExtension") as? [String: Any],
       let service = network["NEMachServiceName"] as? String, !service.isEmpty,
