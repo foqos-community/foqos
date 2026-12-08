@@ -163,9 +163,9 @@ struct MenuBarContentView: View {
       MenuActionItem(title: "Quit Foqos", isEnabled: !controller.isLocked) {
         controller.quit()
       }
-      .help(controller.isLocked ? "End the session on your iPhone to quit Foqos." : "Quit Foqos")
+      .help(controller.isLocked ? lockedQuitDetail : "Quit Foqos")
       if controller.isLocked {
-        Text("End the session on your iPhone to quit Foqos.")
+        Text(lockedQuitDetail)
           .font(.caption2)
           .foregroundStyle(.secondary)
           .padding(.horizontal, 8)
@@ -203,7 +203,7 @@ struct MenuBarContentView: View {
     }
 
     if controller.isBlocking {
-      return "\(controller.syncedRecord?.profileName ?? "Foqos") is active"
+      return "\(controller.effectiveRecord?.profileName ?? "Foqos") is active"
     }
 
     switch controller.effectiveState {
@@ -219,11 +219,23 @@ struct MenuBarContentView: View {
   }
 
   private var statusDetail: String {
-    guard let record = controller.syncedRecord else {
+    guard let record = controller.effectiveRecord else {
       return "Waiting for an iPhone update"
     }
 
+    if controller.isMacScheduleActive, let end = record.scheduledEndsAt {
+      return "Started by schedule · ends \(end.formatted(date: .omitted, time: .shortened))"
+    }
+
     return "Updated \(record.updatedAt.formatted(date: .abbreviated, time: .shortened))"
+  }
+
+  private var lockedQuitDetail: String {
+    if controller.isMacScheduleActive, let end = controller.effectiveRecord?.scheduledEndsAt {
+      let time = end.formatted(date: .omitted, time: .shortened)
+      return "Scheduled block ends at \(time), or end it on your iPhone."
+    }
+    return "End the session on your iPhone to quit Foqos."
   }
 
   private var filterStatusSymbol: String {
