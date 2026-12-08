@@ -49,6 +49,14 @@ final class FoqosMacController: ObservableObject {
     self.appBlocker = MacAppBlocker(
       runningApplications: { NSWorkspace.shared.runningApplications },
       center: NSWorkspace.shared.notificationCenter,
+      currentApplication: NSRunningApplication.current,
+      observeChanges: { changed in
+        let observation = NSWorkspace.shared.observe(\.runningApplications, options: [.new]) {
+          _, _ in
+          changed()
+        }
+        return { observation.invalidate() }
+      },
       onFailure: { [weak appSettings] in
         appSettings?.reportFailure()
         MacDiagnostics.shared.record(
@@ -177,13 +185,12 @@ final class FoqosMacController: ObservableObject {
     }
   }
 
-  private func applyAppRules() {
-    let now = Date()
+  private func applyAppRules(at now: Date = Date()) {
     let state = MacBlockingPolicy.effectiveState(for: syncedRecord, at: now)
     if let record = syncedRecord, record.state != .inactive {
       appSettings.observe(profileID: record.profileId, name: record.profileName)
     }
-    let profileID = MacAppBlocker.activeProfileID(for: syncedRecord, at: now)
+    let profileID = state == .active ? syncedRecord?.profileId : nil
     let ids = Set(profileID.flatMap { appSettings.selections[$0] }?.map(\.bundleID) ?? [])
     appSettings.setState(
       isLocked: isLocked, profileID: syncedRecord?.profileId,
@@ -197,10 +204,10 @@ final class FoqosMacController: ObservableObject {
   }
 
   private func applyCurrentRules(attemptID: String) {
-    applyAppRules()
+    let now = Date()
+    applyAppRules(at: now)
     transitionTimer?.invalidate()
     transitionTimer = nil
-    let now = Date()
     let decision = MacBlockingPolicy.decision(for: syncedRecord, at: now)
     if let deadline = MacBlockingPolicy.transitionDeadline(for: syncedRecord), deadline > now {
       let timer = Timer(fire: deadline, interval: 0, repeats: false) { [weak self] _ in

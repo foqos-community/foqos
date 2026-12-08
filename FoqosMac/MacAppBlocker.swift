@@ -5,32 +5,26 @@ import Foundation
 @MainActor
 protocol MacRunningApplication: AnyObject {
   var bundleIdentifier: String? { get }
-  var processIdentifier: pid_t { get }
-  var launchDate: Date? { get }
   var isTerminated: Bool { get }
   var activationPolicy: NSApplication.ActivationPolicy { get }
   var applicationURL: URL? { get }
+  func isSameApplication(as other: any MacRunningApplication) -> Bool
   func terminate() -> Bool
   func forceTerminate() -> Bool
 }
 
 extension NSRunningApplication: MacRunningApplication {
   var applicationURL: URL? { bundleURL }
+  func isSameApplication(as other: any MacRunningApplication) -> Bool {
+    guard let other = other as? NSRunningApplication else { return false }
+    return isEqual(other)
+  }
 }
 
 @MainActor
 final class MacAppBlocker {
-  static func activeProfileID(for record: ActiveProfileSyncRecord?, at date: Date) -> UUID? {
-    guard MacBlockingPolicy.effectiveState(for: record, at: date) == .active else { return nil }
-    return record?.profileId
-  }
-
-  private struct ProcessIdentity: Hashable {
-    let pid: pid_t
-    let launchDate: Date?
-  }
-
   private struct PendingQuit {
+    let id: UUID
     let app: any MacRunningApplication
     let task: Task<Void, Never>
   }
@@ -38,7 +32,8 @@ final class MacAppBlocker {
   typealias Sleep = () async throws -> Void
   private let runningApplications: () -> [any MacRunningApplication]
   private let sleep: Sleep
-  private let processID: pid_t
+  private let currentApplication: (any MacRunningApplication)?
+  private var stopObserving: (() -> Void)?
   private let onFailure: () -> Void
   private let isCurrent: () -> Bool
   private var observerTokens: [NSObjectProtocol] = []
@@ -46,96 +41,96 @@ final class MacAppBlocker {
   private var profileID: UUID?
   private var sessionID: String?
   private var bundleIDs: Set<String> = []
-  private var pending: [ProcessIdentity: PendingQuit] = [:]
+  private var pending: [PendingQuit] = []
 
   init(
     runningApplications: @escaping () -> [any MacRunningApplication],
     center: NotificationCenter? = nil,
-    processID: pid_t = ProcessInfo.processInfo.processIdentifier,
+    currentApplication: (any MacRunningApplication)? = nil,
+    observeChanges: ((@escaping () -> Void) -> () -> Void)? = nil,
     sleep: @escaping Sleep = { try await Task.sleep(for: .milliseconds(800)) },
     onFailure: @escaping () -> Void = {},
     isCurrent: @escaping () -> Bool = { true }
   ) {
     self.runningApplications = runningApplications
     self.center = center
-    self.processID = processID
+    self.currentApplication = currentApplication
     self.sleep = sleep
     self.onFailure = onFailure
     self.isCurrent = isCurrent
+    stopObserving = observeChanges? { [weak self] in
+      Task { @MainActor in self?.scanRunningApplications() }
+    }
     if let center {
-      for name in [
-        NSWorkspace.didLaunchApplicationNotification,
-        NSWorkspace.didActivateApplicationNotification,
-      ] {
-        observerTokens.append(
-          center.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
-            guard
-              let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey]
-                as? NSRunningApplication
-            else { return }
-            Task { @MainActor in self?.consider(app) }
-          })
-      }
+      observerTokens.append(
+        center.addObserver(
+          forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+          guard
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey]
+              as? NSRunningApplication
+          else { return }
+          Task { @MainActor in self?.consider(app) }
+        })
     }
   }
 
   deinit {
     for token in observerTokens { center?.removeObserver(token) }
-    for quit in pending.values { quit.task.cancel() }
+    stopObserving?()
+    for quit in pending { quit.task.cancel() }
   }
 
   func update(profileID: UUID?, sessionID: String?, bundleIDs: Set<String>) {
     if self.profileID != profileID || self.sessionID != sessionID || self.bundleIDs != bundleIDs {
-      for quit in pending.values { quit.task.cancel() }
+      for quit in pending { quit.task.cancel() }
       pending.removeAll()
       self.profileID = profileID
       self.sessionID = sessionID
       self.bundleIDs = bundleIDs
     }
+    scanRunningApplications()
+  }
+
+  private func scanRunningApplications() {
     guard profileID != nil else { return }
     for app in runningApplications() { consider(app) }
   }
 
   func consider(_ app: any MacRunningApplication) {
     guard eligible(app) else { return }
-    let key = ProcessIdentity(pid: app.processIdentifier, launchDate: app.launchDate)
-    for (identity, quit) in pending.filter({ $0.key.pid == key.pid }) {
-      if quit.app.isTerminated {
-        quit.task.cancel()
-        pending[identity] = nil
-      } else if identity.launchDate == key.launchDate || identity.launchDate == nil
-        || key.launchDate == nil
-      {
-        return
-      }
-    }
+    for quit in pending where quit.app.isTerminated { quit.task.cancel() }
+    pending.removeAll { $0.app.isTerminated }
+    guard !pending.contains(where: { $0.app.isSameApplication(as: app) }) else { return }
+    let id = UUID()
     let requested = app.terminate()
+    let sleep = self.sleep
     let task = Task { @MainActor [weak self, app] in
-      guard let self else { return }
-      do { try await self.sleep() } catch { return }
+      do { try await sleep() } catch { return }
       guard !Task.isCancelled else { return }
-      guard self.eligible(app) else {
-        self.pending[key] = nil
+      guard self?.eligible(app) == true else {
+        self?.pending.removeAll { $0.id == id }
         return
       }
       let accepted = app.forceTerminate()
       if accepted && !app.isTerminated {
-        do { try await self.sleep() } catch { return }
+        do { try await sleep() } catch { return }
         guard !Task.isCancelled else { return }
       }
-      self.pending[key] = nil
-      if self.eligible(app) { self.onFailure() }
+      self?.pending.removeAll { $0.id == id }
+      if self?.eligible(app) == true { self?.onFailure() }
     }
-    pending[key] = PendingQuit(app: app, task: task)
+    pending.append(PendingQuit(id: id, app: app, task: task))
     if !requested && app.isTerminated {
-      pending[key]?.task.cancel()
-      pending[key] = nil
+      task.cancel()
+      pending.removeAll { $0.id == id }
     }
   }
 
   private func eligible(_ app: any MacRunningApplication) -> Bool {
     guard isCurrent(), profileID != nil, let id = app.bundleIdentifier, bundleIDs.contains(id),
-      !MacAppSettingsModel.isProtected(id), app.processIdentifier != processID,
+      !MacAppSettingsModel.isProtected(id),
+      !(currentApplication.map { app.isSameApplication(as: $0) } ?? false),
       app.activationPolicy == .regular || app.activationPolicy == .accessory, !app.isTerminated
     else { return false }
     guard let url = app.applicationURL?.resolvingSymlinksInPath().standardizedFileURL else {

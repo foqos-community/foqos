@@ -6,13 +6,16 @@ final class MacAppBlockingTests: XCTestCase {
   final class FakeApp: MacRunningApplication {
     var bundleIdentifier: String? = "example.slack"
     var processIdentifier: pid_t = 42
-    var launchDate: Date? = Date(timeIntervalSince1970: 100)
+    var identity = UUID()
     var isTerminated = false
     var activationPolicy: NSApplication.ActivationPolicy = .regular
     var applicationURL: URL? = URL(fileURLWithPath: "/Applications/Slack.app")
     var terminateCount = 0
     var forceCount = 0
     var onForce: (() -> Void)?
+    func isSameApplication(as other: any MacRunningApplication) -> Bool {
+      (other as? FakeApp)?.identity == identity
+    }
     func terminate() -> Bool {
       terminateCount += 1
       return true
@@ -22,6 +25,21 @@ final class MacAppBlockingTests: XCTestCase {
       onForce?()
       return true
     }
+  }
+
+  private func makeBundle(
+    in root: URL, name: String, identifier: String, flags: [String: Any] = [:]
+  ) throws -> URL {
+    let app = root.appendingPathComponent("\(name).app")
+    let contents = app.appendingPathComponent("Contents")
+    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    var info: [String: Any] = [
+      "CFBundleIdentifier": identifier, "CFBundleName": name, "CFBundlePackageType": "APPL",
+    ]
+    info.merge(flags) { _, new in new }
+    let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+    try data.write(to: contents.appendingPathComponent("Info.plist"))
+    return app
   }
 
   func testAppPolicyIgnoresWebsiteRulesAndFollowsEffectiveState() {
@@ -38,23 +56,24 @@ final class MacAppBlockingTests: XCTestCase {
         breakEndsAt: state == .breakActive ? deadline : nil)
     }
     XCTAssertEqual(
-      MacAppBlocker.activeProfileID(for: record(.active, mode: .block), at: now), profile)
+      MacBlockingPolicy.effectiveState(for: record(.active, mode: .block), at: now), .active)
     XCTAssertEqual(
-      MacAppBlocker.activeProfileID(for: record(.active, mode: .allowOnly), at: now), profile)
-    XCTAssertNil(MacAppBlocker.activeProfileID(for: nil, at: now))
+      MacBlockingPolicy.effectiveState(for: record(.active, mode: .allowOnly), at: now), .active)
+    XCTAssertNil(MacBlockingPolicy.effectiveState(for: nil, at: now))
     for state in [ActiveProfileSyncRecord.State.paused, .breakActive, .inactive] {
-      XCTAssertNil(MacAppBlocker.activeProfileID(for: record(state, mode: .block), at: now))
+      XCTAssertEqual(
+        MacBlockingPolicy.effectiveState(for: record(state, mode: .block), at: now), state)
     }
     XCTAssertEqual(
-      MacAppBlocker.activeProfileID(for: record(.paused, mode: .block, deadline: now), at: now),
-      profile)
+      MacBlockingPolicy.effectiveState(for: record(.paused, mode: .block, deadline: now), at: now),
+      .active)
   }
 
   func testEnforcementAndCancellation() async {
     let app = FakeApp()
     var continuation: CheckedContinuation<Void, Error>?
     let blocker = MacAppBlocker(
-      runningApplications: { [app] }, processID: 99,
+      runningApplications: { [app] },
       sleep: { try await withCheckedThrowingContinuation { continuation = $0 } }
     )
     let profile = UUID()
@@ -70,26 +89,22 @@ final class MacAppBlockingTests: XCTestCase {
   }
 
   func testDistinctWrappersForSameProcessAreDeduplicated() {
-    for launchDate: Date? in [Date(timeIntervalSince1970: 123), nil] {
-      let first = FakeApp()
-      let second = FakeApp()
-      first.launchDate = launchDate
-      second.launchDate = launchDate
-      let blocker = MacAppBlocker(runningApplications: { [first] }, processID: 99)
-      blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
-      blocker.consider(second)
-      XCTAssertEqual(first.terminateCount, 1)
-      XCTAssertEqual(second.terminateCount, 0)
-      blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
-    }
+    let first = FakeApp()
+    let second = FakeApp()
+    second.identity = first.identity
+    second.processIdentifier = 101
+    let blocker = MacAppBlocker(runningApplications: { [first] })
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    blocker.consider(second)
+    XCTAssertEqual(first.terminateCount, 1)
+    XCTAssertEqual(second.terminateCount, 0)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
   }
 
-  func testReusedPIDWithDifferentLaunchDateIsASeparateProcess() {
+  func testReusedPIDIsASeparateProcess() {
     let first = FakeApp()
     let replacement = FakeApp()
-    first.launchDate = Date(timeIntervalSince1970: 100)
-    replacement.launchDate = Date(timeIntervalSince1970: 200)
-    let blocker = MacAppBlocker(runningApplications: { [first] }, processID: 99)
+    let blocker = MacAppBlocker(runningApplications: { [first] })
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
     blocker.consider(replacement)
     XCTAssertEqual(first.terminateCount, 1)
@@ -100,13 +115,11 @@ final class MacAppBlockingTests: XCTestCase {
   func testReusedPIDDoesNotReceiveOldProcessWork() async {
     let first = FakeApp()
     let replacement = FakeApp()
-    first.launchDate = nil
-    replacement.launchDate = nil
     let firstSleep = expectation(description: "first pending quit")
     let secondSleep = expectation(description: "replacement pending quit")
     var continuations: [CheckedContinuation<Void, Error>] = []
     let blocker = MacAppBlocker(
-      runningApplications: { [first] }, processID: 99,
+      runningApplications: { [first] },
       sleep: {
         try await withCheckedThrowingContinuation { continuation in
           continuations.append(continuation)
@@ -130,6 +143,39 @@ final class MacAppBlockingTests: XCTestCase {
     blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
   }
 
+  func testObservedMenuBarLaunchAndActivationAreDeduplicated() async {
+    let app = FakeApp()
+    app.activationPolicy = .accessory
+    var apps: [any MacRunningApplication] = []
+    var changed: (() -> Void)?
+    var stopped = false
+    var blocker: MacAppBlocker? = MacAppBlocker(
+      runningApplications: { apps },
+      observeChanges: { callback in
+        changed = callback
+        return {
+          stopped = true
+          changed = nil
+        }
+      })
+    blocker?.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    apps = [app]
+    changed?()
+    await Task.yield()
+    XCTAssertEqual(app.terminateCount, 1)
+    let wrapper = FakeApp()
+    wrapper.identity = app.identity
+    blocker?.consider(wrapper)
+    XCTAssertEqual(wrapper.terminateCount, 0)
+    blocker?.update(profileID: nil, sessionID: nil, bundleIDs: [])
+    changed?()
+    await Task.yield()
+    XCTAssertEqual(app.terminateCount, 1)
+    blocker = nil
+    await Task.yield()
+    XCTAssertTrue(stopped)
+  }
+
   func testRunningAppIsForceQuitAfterGracePeriod() async {
     let app = FakeApp()
     let forced = expectation(description: "force termination")
@@ -139,7 +185,7 @@ final class MacAppBlockingTests: XCTestCase {
     }
     var continuation: CheckedContinuation<Void, Error>?
     let blocker = MacAppBlocker(
-      runningApplications: { [app] }, processID: 99,
+      runningApplications: { [app] },
       sleep: { try await withCheckedThrowingContinuation { continuation = $0 } }
     )
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
@@ -156,7 +202,7 @@ final class MacAppBlockingTests: XCTestCase {
     let failed = expectation(description: "failed to exit")
     var continuations: [CheckedContinuation<Void, Error>] = []
     let blocker = MacAppBlocker(
-      runningApplications: { [app] }, processID: 99,
+      runningApplications: { [app] },
       sleep: {
         try await withCheckedThrowingContinuation { continuation in
           continuations.append(continuation)
@@ -183,7 +229,7 @@ final class MacAppBlockingTests: XCTestCase {
     failed.isInverted = true
     var continuations: [CheckedContinuation<Void, Error>] = []
     let blocker = MacAppBlocker(
-      runningApplications: { [app] }, processID: 99,
+      runningApplications: { [app] },
       sleep: {
         try await withCheckedThrowingContinuation { continuation in
           continuations.append(continuation)
@@ -208,7 +254,7 @@ final class MacAppBlockingTests: XCTestCase {
     failed.isInverted = true
     var continuations: [CheckedContinuation<Void, Error>] = []
     let blocker = MacAppBlocker(
-      runningApplications: { [app] }, processID: 99,
+      runningApplications: { [app] },
       sleep: {
         try await withCheckedThrowingContinuation { continuation in
           continuations.append(continuation)
@@ -259,7 +305,7 @@ final class MacAppBlockingTests: XCTestCase {
     let app = FakeApp()
     var continuation: CheckedContinuation<Void, Error>?
     let blocker = MacAppBlocker(
-      runningApplications: { [app] }, processID: 99,
+      runningApplications: { [app] },
       sleep: { try await withCheckedThrowingContinuation { continuation = $0 } }
     )
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
@@ -275,7 +321,7 @@ final class MacAppBlockingTests: XCTestCase {
     var isCurrent = true
     var continuation: CheckedContinuation<Void, Error>?
     let blocker = MacAppBlocker(
-      runningApplications: { [app] }, processID: 99,
+      runningApplications: { [app] },
       sleep: { try await withCheckedThrowingContinuation { continuation = $0 } },
       isCurrent: { isCurrent }
     )
@@ -289,11 +335,12 @@ final class MacAppBlockingTests: XCTestCase {
 
   func testSystemPathAndOwnProcessAreNeverTerminated() {
     let app = FakeApp()
-    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 42)
-    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    let selfBlocker = MacAppBlocker(runningApplications: { [app] }, currentApplication: app)
+    selfBlocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
     XCTAssertEqual(app.terminateCount, 0)
-    app.processIdentifier = 43
+    let blocker = MacAppBlocker(runningApplications: { [app] })
     app.applicationURL = URL(fileURLWithPath: "/System/Library/CoreServices/Other.app")
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
     blocker.consider(app)
     XCTAssertEqual(app.terminateCount, 0)
     app.applicationURL = nil
@@ -304,7 +351,7 @@ final class MacAppBlockingTests: XCTestCase {
   func testRegularBuiltInAppCanBeBlocked() {
     let app = FakeApp()
     app.applicationURL = URL(fileURLWithPath: "/System/Applications/Example.app")
-    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 99)
+    let blocker = MacAppBlocker(runningApplications: { [app] })
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
     XCTAssertEqual(app.terminateCount, 1)
     blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
@@ -319,7 +366,7 @@ final class MacAppBlockingTests: XCTestCase {
     let app = FakeApp()
     app.applicationURL = applications.deletingLastPathComponent()
       .appendingPathComponent("Fixture-\(UUID().uuidString).app")
-    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 99)
+    let blocker = MacAppBlocker(runningApplications: { [app] })
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
     XCTAssertEqual(app.terminateCount, 1)
     blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
@@ -330,7 +377,7 @@ final class MacAppBlockingTests: XCTestCase {
 
   func testProtectedAndNonRegularAppsAreNeverTerminated() {
     let app = FakeApp()
-    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 99)
+    let blocker = MacAppBlocker(runningApplications: { [app] })
     app.bundleIdentifier = "com.apple.finder"
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["com.apple.finder"])
     XCTAssertEqual(app.terminateCount, 0)
@@ -342,15 +389,8 @@ final class MacAppBlockingTests: XCTestCase {
 
   func testAddingDuringLockPersistsAndRemovalIsRefused() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let contents = root.appendingPathComponent("Example.app/Contents")
-    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
-    let plist: [String: Any] = [
-      "CFBundleIdentifier": "example.fixture", "CFBundleName": "Fixture",
-      "CFBundlePackageType": "APPL",
-    ]
-    let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-    try data.write(to: contents.appendingPathComponent("Info.plist"))
+    let app = try makeBundle(in: root, name: "Fixture", identifier: "example.fixture")
     let suite = "foqos-test-\(UUID())"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -358,7 +398,7 @@ final class MacAppBlockingTests: XCTestCase {
     let model = MacAppSettingsModel(defaults: defaults)
     model.observe(profileID: id, name: "Work")
     model.setState(isLocked: true, profileID: id, isEnforcing: false)
-    model.addApplications(at: [contents.deletingLastPathComponent()], to: id)
+    model.addApplications(at: [app], to: id)
     XCTAssertEqual(model.selections[id]?.map(\.bundleID), ["example.fixture"])
     model.removeApplication(bundleID: "example.fixture", from: id)
     XCTAssertEqual(
@@ -377,16 +417,9 @@ final class MacAppBlockingTests: XCTestCase {
     for (name, identifier, background) in [
       ("Finder", "com.apple.finder", false), ("Agent", "example.agent", true),
     ] {
-      let app = root.appendingPathComponent("\(name).app")
-      let contents = app.appendingPathComponent("Contents")
-      try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-      let plist: [String: Any] = [
-        "CFBundleIdentifier": identifier, "CFBundleName": name,
-        "CFBundlePackageType": "APPL", "LSBackgroundOnly": background ? "1" : "0",
-      ]
-      let data = try PropertyListSerialization.data(
-        fromPropertyList: plist, format: .xml, options: 0)
-      try data.write(to: contents.appendingPathComponent("Info.plist"))
+      let app = try makeBundle(
+        in: root, name: name, identifier: identifier,
+        flags: ["LSBackgroundOnly": background ? "1" : "0"])
       model.addApplications(at: [app], to: id)
       XCTAssertNotNil(model.errorMessage)
       model.clearError()
@@ -408,16 +441,8 @@ final class MacAppBlockingTests: XCTestCase {
       ("Allowed", "example.allowed", false), ("Finder", "com.apple.finder", false),
       ("Agent", "example.agent", true),
     ] {
-      let app = root.appendingPathComponent("\(name).app")
-      let contents = app.appendingPathComponent("Contents")
-      try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-      let info: [String: Any] = [
-        "CFBundleIdentifier": identifier, "CFBundleName": name, "CFBundlePackageType": "APPL",
-        "LSBackgroundOnly": background,
-      ]
-      let data = try PropertyListSerialization.data(
-        fromPropertyList: info, format: .xml, options: 0)
-      try data.write(to: contents.appendingPathComponent("Info.plist"))
+      let app = try makeBundle(
+        in: root, name: name, identifier: identifier, flags: ["LSBackgroundOnly": background])
       urls.append(app)
     }
     model.addApplications(at: urls, to: id)
@@ -433,16 +458,9 @@ final class MacAppBlockingTests: XCTestCase {
 
   func testMenuBarAppCanBeSelectedAndEnforcedAfterPause() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let appURL = root.appendingPathComponent("Menu.app")
-    let contents = appURL.appendingPathComponent("Contents")
-    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
-    let info: [String: Any] = [
-      "CFBundleIdentifier": "example.menu", "CFBundleName": "Menu",
-      "CFBundlePackageType": "APPL", "LSUIElement": "1",
-    ]
-    let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-    try plist.write(to: contents.appendingPathComponent("Info.plist"))
+    let appURL = try makeBundle(
+      in: root, name: "Menu", identifier: "example.menu", flags: ["LSUIElement": "1"])
     let suite = "foqos-test-\(UUID())"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
@@ -458,7 +476,7 @@ final class MacAppBlockingTests: XCTestCase {
     app.bundleIdentifier = "example.menu"
     app.activationPolicy = .accessory
     app.applicationURL = appURL
-    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 99)
+    let blocker = MacAppBlocker(runningApplications: { [app] })
     blocker.update(profileID: id, sessionID: "one", bundleIDs: ["example.menu"])
     XCTAssertEqual(app.terminateCount, 1)
     blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
