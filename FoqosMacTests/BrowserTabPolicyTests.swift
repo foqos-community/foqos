@@ -1,3 +1,4 @@
+import Carbon
 import Foundation
 import XCTest
 
@@ -70,6 +71,26 @@ final class BrowserTabPolicyTests: XCTestCase {
       XCTAssertEqual(($0 as NSError).code, -1712)
     }
     XCTAssertEqual(fixture.writes.map(\.tab), [2])
+  }
+
+  func testBackgroundEventsDoNotPromptForConsent() {
+    XCTAssertNotEqual(
+      browserBackgroundSendOptions.rawValue & UInt(kAEDoNotPromptForUserConsent), 0)
+    XCTAssertTrue(browserBackgroundSendOptions.contains(.neverInteract))
+  }
+
+  func testConsentRequiredStopsSweep() {
+    let policy = BrowserTabPolicy()
+    policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    let fixture = FixtureTransport()
+    fixture.failures = [1: Int(errAEEventWouldRequireUserConsent)]
+    fixture.addresses = [2: ["https://reddit.com", "https://reddit.com"]]
+    XCTAssertThrowsError(
+      try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+    ) {
+      XCTAssertEqual(($0 as NSError).code, Int(errAEEventWouldRequireUserConsent))
+    }
+    XCTAssertTrue(fixture.writes.isEmpty)
   }
 
   func testLostPermissionStopsSweep() {

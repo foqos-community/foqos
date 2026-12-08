@@ -74,7 +74,7 @@ private struct AppleEventTransport: BrowserTransport {
     )
     event.setParam(object, forKeyword: keyDirectObject)
     if let value { event.setParam(value, forKeyword: keyAEData) }
-    let reply = try event.sendEvent(options: [.waitForReply, .neverInteract], timeout: 1)
+    let reply = try event.sendEvent(options: browserBackgroundSendOptions, timeout: 1)
     if let error = reply.paramDescriptor(forKeyword: keyErrorNumber), error.int32Value != 0 {
       throw NSError(domain: NSOSStatusErrorDomain, code: Int(error.int32Value))
     }
@@ -256,6 +256,7 @@ final class BrowserTabBlocker: ObservableObject {
             let code = Int32(clamping: (error as NSError).code)
             switch code {
             case -1728: break
+            case -1744: result = .notDetermined
             case -1743: result = .denied
             case -600: result = .notRunning
             default: result = .failed(code)

@@ -20,7 +20,12 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+import Carbon
 import Foundation
+
+let browserBackgroundSendOptions: NSAppleEventDescriptor.SendOptions = [
+  .waitForReply, .neverInteract, .init(rawValue: UInt(kAEDoNotPromptForUserConsent)),
+]
 
 struct SupportedBrowser: Identifiable, Hashable, Sendable {
   let id: String
@@ -60,7 +65,7 @@ final class BrowserTabPolicy: @unchecked Sendable {
   func blockedHost(in address: String) -> String? {
     guard let url = URL(string: address),
       let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-      let host = url.host, !host.isEmpty
+      let host = url.host
     else { return nil }
     lock.lock()
     defer { lock.unlock() }
@@ -89,7 +94,7 @@ func sweep<T: BrowserTransport>(
   var firstFailure: Error?
   func record(_ error: Error) throws {
     let code = (error as NSError).code
-    if code == -1743 || code == -600 || code == -609 { throw error }
+    if code == -1744 || code == -1743 || code == -600 || code == -609 { throw error }
     if code != -1728 && firstFailure == nil { firstFailure = error }
   }
 
