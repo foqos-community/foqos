@@ -8,6 +8,13 @@ enum WebRequestHostParser {
       return TLSClientHelloParser.parse(data)
     }
 
+    let methodCharacters = CharacterSet(
+      charactersIn: "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+    let methodPrefix = data.prefix { $0 != 32 }
+    guard methodPrefix.allSatisfy({ methodCharacters.contains(UnicodeScalar($0)) }) else {
+      return .notClientHello
+    }
+
     let lineBreak = Data("\r\n".utf8)
     guard let lineEnd = data.range(of: lineBreak)?.lowerBound else {
       return data.count < TLSClientHelloParser.maximumByteCount
@@ -17,10 +24,7 @@ enum WebRequestHostParser {
       return .notClientHello
     }
     let parts = line.split(separator: " ", omittingEmptySubsequences: false)
-    let methodCharacters = CharacterSet(
-      charactersIn: "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
     guard parts.count == 3, !parts[0].isEmpty,
-      parts[0].unicodeScalars.allSatisfy({ methodCharacters.contains($0) }),
       !parts[1].isEmpty, parts[2] == "HTTP/1.0" || parts[2] == "HTTP/1.1"
     else { return .notClientHello }
 
@@ -31,7 +35,8 @@ enum WebRequestHostParser {
         components.user == nil, components.password == nil, components.path.isEmpty,
         components.query == nil, components.fragment == nil,
         let port = components.port, (0...65535).contains(port),
-        let host = components.host, let validHost = validHostname(host)
+        let host = components.url?.host(percentEncoded: true),
+        let validHost = FilterRules.normalize(host)
       else { return .notClientHello }
       targetHost = validHost
     } else if target.hasPrefix("/") || (parts[0] == "OPTIONS" && target == "*") {
@@ -39,7 +44,8 @@ enum WebRequestHostParser {
     } else if target.lowercased().hasPrefix("http://") || target.lowercased().hasPrefix("https://")
     {
       guard let components = URLComponents(string: target), components.user == nil,
-        components.password == nil, let host = components.host, let validHost = validHostname(host)
+        components.password == nil, let host = components.url?.host(percentEncoded: true),
+        let validHost = FilterRules.normalize(host)
       else { return .notClientHello }
       targetHost = validHost
     } else {
@@ -67,21 +73,10 @@ enum WebRequestHostParser {
       .takeRetainedValue() as String?
     guard let authority, let components = URLComponents(string: "http://\(authority)"),
       components.user == nil, components.password == nil, components.path.isEmpty,
-      components.query == nil, components.fragment == nil, let host = components.host
+      components.query == nil, components.fragment == nil,
+      let host = components.url?.host(percentEncoded: true),
+      let normalizedHost = FilterRules.normalize(host)
     else { return .notClientHello }
-    return validHostname(host).map { .hostname($0) } ?? .notClientHello
-  }
-
-  private static func validHostname(_ hostname: String) -> String? {
-    guard let host = FilterRules.normalize(hostname), host.utf8.count <= 253 else { return nil }
-    let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-    let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-")
-    guard
-      labels.allSatisfy({ label in
-        !label.isEmpty && label.utf8.count <= 63 && label.first != "-" && label.last != "-"
-          && label.unicodeScalars.allSatisfy { allowed.contains($0) }
-      })
-    else { return nil }
-    return host
+    return .hostname(normalizedHost)
   }
 }

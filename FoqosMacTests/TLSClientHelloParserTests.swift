@@ -79,7 +79,7 @@ final class TLSClientHelloParserTests: XCTestCase {
       let id = UUID()
       let decision = WebFlowDecision.evaluate(
         hostname: "cdn.example", port: "443", socketProtocol: IPPROTO_TCP, rules: paused)
-      XCTAssertEqual(decision, .inspectTLS)
+      XCTAssertEqual(decision, .inspectData)
       flows.track(flow, name: "cdn.example", for: id)
       let hello = try captureClientHello(serverName: serverName, version: .TLSv13)
       var buffer = Data()

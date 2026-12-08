@@ -16,6 +16,35 @@ final class WebRequestHostParserTests: XCTestCase {
     }
   }
 
+  func testEncodedAndUnderscoreHostsMatchExistingRules() {
+    let rules = FilterRules(isEnabled: true, domains: ["xn--bcher-kva.example", "blocked.example"])
+    let requests = [
+      "GET / HTTP/1.1\r\nHost: xn--bcher-kva.example\r\n\r\n",
+      "GET http://xn--bcher-kva.example/path HTTP/1.1\r\nHost: cdn.example\r\n\r\n",
+      "CONNECT xn--bcher-kva.example:443 HTTP/1.1\r\nHost: cdn.example\r\n\r\n",
+      "GET / HTTP/1.1\r\nHost: assets_v2.blocked.example\r\n\r\n",
+    ]
+    for request in requests {
+      guard case .hostname(let host) = WebRequestHostParser.parse(Data(request.utf8)) else {
+        XCTFail("Expected host for \(request)")
+        continue
+      }
+      XCTAssertTrue(rules.shouldBlock(host), host)
+    }
+  }
+
+  func testRejectsImpossibleBinaryMethodPrefixImmediately() {
+    for bytes: [UInt8] in [[5], [5, 1, 0, 3, 4], [71, 69, 0]] {
+      guard case .notClientHello = WebRequestHostParser.parse(Data(bytes)) else {
+        XCTFail("Expected non-HTTP binary data to be released")
+        continue
+      }
+    }
+    guard case .needMoreData = WebRequestHostParser.parse(Data("GE".utf8)) else {
+      return XCTFail("Expected a valid partial method to wait")
+    }
+  }
+
   func testLearnedHostDrivesLaterRuleChanges() {
     let request = Data("GET / HTTP/1.1\r\nHost: blocked.example\r\n\r\n".utf8)
     guard case .hostname(let host) = WebRequestHostParser.parse(request) else {
