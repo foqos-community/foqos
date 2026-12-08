@@ -155,7 +155,7 @@ final class MacAppBlockingTests: XCTestCase {
       try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
       let plist: [String: Any] = [
         "CFBundleIdentifier": identifier, "CFBundleName": name,
-        "CFBundlePackageType": "APPL", "LSUIElement": background,
+        "CFBundlePackageType": "APPL", "LSUIElement": background ? "1" : "0",
       ]
       let data = try PropertyListSerialization.data(
         fromPropertyList: plist, format: .xml, options: 0)

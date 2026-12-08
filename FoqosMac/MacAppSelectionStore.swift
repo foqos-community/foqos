@@ -93,6 +93,13 @@ final class MacAppSettingsModel: ObservableObject {
     self.isPausedOrOnBreak = isPausedOrOnBreak
   }
 
+  private static func flag(_ key: String, in bundle: Bundle) -> Bool {
+    let value = bundle.object(forInfoDictionaryKey: key)
+    if let number = value as? NSNumber { return number.boolValue }
+    if let string = value as? NSString { return string.boolValue }
+    return false
+  }
+
   func addApplications(at urls: [URL], to profileID: UUID) {
     guard isReadable, profiles.contains(where: { $0.id == profileID }) else {
       errorMessage = "Couldn't update Mac app settings."
@@ -104,8 +111,8 @@ final class MacAppSettingsModel: ObservableObject {
         resolved.pathExtension.lowercased() == "app", let bundle = Bundle(url: resolved),
         bundle.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL",
         let id = bundle.bundleIdentifier, !id.isEmpty,
-        !(bundle.object(forInfoDictionaryKey: "LSUIElement") as? Bool ?? false),
-        !(bundle.object(forInfoDictionaryKey: "LSBackgroundOnly") as? Bool ?? false),
+        !Self.flag("LSUIElement", in: bundle),
+        !Self.flag("LSBackgroundOnly", in: bundle),
         !Self.isProtected(id)
       else {
         errorMessage = "That app can't be selected for blocking."
