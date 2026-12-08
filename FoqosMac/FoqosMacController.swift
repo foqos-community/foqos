@@ -158,18 +158,14 @@ final class FoqosMacController: ObservableObject {
   private func applyCurrentRules(attemptID: String) {
     transitionTimer?.invalidate()
     transitionTimer = nil
-    let decision = blockingDecision
-    let deadline: Date?
-    switch syncedRecord?.state {
-    case .paused: deadline = syncedRecord?.pauseEndsAt
-    case .breakActive: deadline = syncedRecord?.breakEndsAt
-    default: deadline = nil
-    }
-    if let deadline, deadline > Date() {
-      transitionTimer = Timer(fire: deadline, interval: 0, repeats: false) { [weak self] _ in
+    let now = Date()
+    let decision = MacBlockingPolicy.decision(for: syncedRecord, at: now)
+    if let deadline = MacBlockingPolicy.transitionDeadline(for: syncedRecord), deadline > now {
+      let timer = Timer(fire: deadline, interval: 0, repeats: false) { [weak self] _ in
         Task { @MainActor in self?.applyCurrentRules(attemptID: UUID().uuidString) }
       }
-      RunLoop.main.add(transitionTimer!, forMode: .common)
+      transitionTimer = timer
+      RunLoop.main.add(timer, forMode: .common)
     }
     objectWillChange.send()
     let fields = [

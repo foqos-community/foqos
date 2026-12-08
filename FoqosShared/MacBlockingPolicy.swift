@@ -18,14 +18,17 @@ enum MacBlockingPolicy {
     -> ActiveProfileSyncRecord.State?
   {
     guard let record else { return nil }
-    let deadline: Date?
-    switch record.state {
-    case .paused: deadline = record.pauseEndsAt
-    case .breakActive: deadline = record.breakEndsAt
-    default: deadline = nil
-    }
+    let deadline = transitionDeadline(for: record)
     if let deadline, date >= deadline { return .active }
     return record.state
+  }
+
+  static func transitionDeadline(for record: ActiveProfileSyncRecord?) -> Date? {
+    switch record?.state {
+    case .paused: return record?.pauseEndsAt
+    case .breakActive: return record?.breakEndsAt
+    default: return nil
+    }
   }
 
   static func decision(for record: ActiveProfileSyncRecord?, at date: Date = Date()) -> Decision {
@@ -33,9 +36,7 @@ enum MacBlockingPolicy {
       return Decision(rules: .disabled, reason: .noReadableRecord)
     }
     guard effectiveState(for: record, at: date) == .active else {
-      let deadline =
-        record.state == .paused
-        ? record.pauseEndsAt : record.state == .breakActive ? record.breakEndsAt : nil
+      let deadline = transitionDeadline(for: record)
       let rules =
         record.domainMode == .block && deadline != nil
         ? FilterRules(isEnabled: false, domains: record.domains, resumeAt: deadline) : .disabled
