@@ -150,9 +150,7 @@ final class FoqosMacAppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    let event = NSAppleEventManager.shared().currentAppleEvent
-    let reason = event?.paramDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.typeCodeValue
-    if MacQuitPolicy.isSystemQuit(eventID: event?.eventID, reason: reason) {
+    if MacQuitPolicy.isSystemQuit(NSAppleEventManager.shared().currentAppleEvent) {
       return .terminateNow
     }
     guard let controller, let filterManager, !controller.isLocked else {

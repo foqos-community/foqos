@@ -15,13 +15,27 @@ final class MacQuitPolicyTests: XCTestCase {
       kAELogOut, kAEReallyLogOut, kAEShowRestartDialog, kAEShowShutdownDialog, kAERestart,
       kAEShutDown,
     ] {
-      XCTAssertTrue(
-        MacQuitPolicy.isSystemQuit(eventID: AEEventID(kAEQuitApplication), reason: OSType(reason)))
-      XCTAssertFalse(MacQuitPolicy.isSystemQuit(eventID: nil, reason: OSType(reason)))
+      let event = makeEvent()
+      event.setAttribute(
+        NSAppleEventDescriptor(enumCode: OSType(reason)), forKeyword: AEKeyword(kAEQuitReason))
+      XCTAssertTrue(MacQuitPolicy.isSystemQuit(event))
     }
-    XCTAssertFalse(MacQuitPolicy.isSystemQuit(eventID: AEEventID(kAEQuitApplication), reason: nil))
-    XCTAssertFalse(
-      MacQuitPolicy.isSystemQuit(eventID: AEEventID(kAEQuitApplication), reason: OSType(kAEQuitAll))
-    )
+    XCTAssertFalse(MacQuitPolicy.isSystemQuit(nil))
+    let event = makeEvent()
+    XCTAssertFalse(MacQuitPolicy.isSystemQuit(event))
+    event.setAttribute(
+      NSAppleEventDescriptor(enumCode: OSType(kAEQuitAll)), forKeyword: AEKeyword(kAEQuitReason))
+    XCTAssertFalse(MacQuitPolicy.isSystemQuit(event))
+    let parameterEvent = makeEvent()
+    parameterEvent.setParam(
+      NSAppleEventDescriptor(enumCode: OSType(kAERestart)), forKeyword: AEKeyword(kAEQuitReason))
+    XCTAssertTrue(MacQuitPolicy.isSystemQuit(parameterEvent))
+  }
+
+  private func makeEvent() -> NSAppleEventDescriptor {
+    NSAppleEventDescriptor(
+      eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication),
+      targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
+      transactionID: AETransactionID(kAnyTransactionID))
   }
 }
