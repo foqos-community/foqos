@@ -40,6 +40,7 @@
 		F0E100022FC0000100000001 /* FilterExtensionBundleLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0E100032FC0000100000001 /* FilterExtensionBundleLocator.swift */; };
 		F0F100012FD0000100000001 /* FoqosMac/MacDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F100022FD0000100000001 /* FoqosMac/MacDiagnostics.swift */; };
 		F0F100032FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F100042FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift */; };
+		F0F100062FD0000100000001 /* FoqosMac/FoqosLoginItemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F100072FD0000100000001 /* FoqosMac/FoqosLoginItemController.swift */; };
 		F0F100052FD0000100000001 /* ActiveProfileSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A300022F80000300000001 /* ActiveProfileSyncRecord.swift */; };
 		F0F200012FD0000200000001 /* ActiveProfileSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A300022F80000300000001 /* ActiveProfileSyncRecord.swift */; };
 		F0F200022FD0000200000001 /* FilterRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A300012F80000300000001 /* FilterRules.swift */; };
@@ -159,6 +160,7 @@
 		F0F100022FD0000100000001 /* FoqosMac/MacDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/MacDiagnostics.swift; sourceTree = SOURCE_ROOT; };
 		F0F100042FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/ProfileSyncDiagnostics.swift; sourceTree = SOURCE_ROOT; };
 		F0F400032FD0000400000001 /* MacBlockingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacBlockingPolicy.swift; sourceTree = "<group>"; };
+		F0F100072FD0000100000001 /* FoqosMac/FoqosLoginItemController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/FoqosLoginItemController.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -523,6 +525,7 @@
 				F0C663022FA0000100000001 /* WebFlowDecision.swift */,
 				F0F100022FD0000100000001 /* FoqosMac/MacDiagnostics.swift */,
 				F0F100042FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift */,
+				F0F100072FD0000100000001 /* FoqosMac/FoqosLoginItemController.swift */,
 			);
 			name = "Recovered References";
 			sourceTree = "<group>";
@@ -1027,6 +1030,7 @@
 			files = (
 				F0F100012FD0000100000001 /* FoqosMac/MacDiagnostics.swift in Sources */,
 				F0F100032FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift in Sources */,
+				F0F100062FD0000100000001 /* FoqosMac/FoqosLoginItemController.swift in Sources */,
 				F0F100052FD0000100000001 /* ActiveProfileSyncRecord.swift in Sources */,
 				F0F400022FD0000400000001 /* MacBlockingPolicy.swift in Sources */,
 				F0E100022FC0000100000001 /* FilterExtensionBundleLocator.swift in Sources */,
