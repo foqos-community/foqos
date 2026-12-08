@@ -145,29 +145,78 @@ final class ScheduledSessionDeadlineTests: XCTestCase {
     var snapshot = BlockedProfiles.getSnapshot(for: profile)
     let first = ActiveProfileSyncStore.scheduleRecord(profiles: [snapshot], timeZone: .current)
     XCTAssertNotNil(first.current(at: start.addingTimeInterval(1800), after: nil))
+    var beforeStart = snapshot
+    beforeStart.name = "Before start"
+    beforeStart.schedule?.updatedAt = start.addingTimeInterval(-300)
+    beforeStart.schedule?.registeredAt = start.addingTimeInterval(-300)
+    let before = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [beforeStart], timeZone: .current, previous: first,
+      at: start.addingTimeInterval(-300))
+    XCTAssertNil(before.current(at: start.addingTimeInterval(60), after: nil))
+    XCTAssertNotEqual(before.entries.first?.eligibleAfter, first.entries.first?.eligibleAfter)
+
+    let other = BlockedProfiles(name: "Later", blockingStrategyId: ManualBlockingStrategy.id)
+    other.enableMacSync = true
+    other.createdAt = start.addingTimeInterval(-7200)
+    other.schedule = BlockedProfileSchedule(
+      days: [.saturday], startHour: 10, startMinute: 0,
+      endHour: 16, endMinute: 0, updatedAt: start.addingTimeInterval(-3600))
+    let combined = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [snapshot, BlockedProfiles.getSnapshot(for: other)], timeZone: .current)
+    var earlierEdit = snapshot
+    earlierEdit.schedule?.updatedAt = start.addingTimeInterval(5400)
+    earlierEdit.schedule?.registeredAt = start.addingTimeInterval(5400)
+    let editedWhileOtherRuns = ActiveProfileSyncStore.scheduleRecord(
+      profiles: [earlierEdit, BlockedProfiles.getSnapshot(for: other)], timeZone: .current,
+      previous: combined, at: start.addingTimeInterval(5400))
+    XCTAssertNotEqual(
+      editedWhileOtherRuns.entries.first { $0.profileId == snapshot.id }?.eligibleAfter,
+      combined.entries.first { $0.profileId == snapshot.id }?.eligibleAfter)
+
     snapshot.name = "Renamed"
     snapshot.domains = ["new.example"]
     snapshot.schedule?.updatedAt = start.addingTimeInterval(1800)
     snapshot.schedule?.registeredAt = start.addingTimeInterval(1800)
     let renamed = ActiveProfileSyncStore.scheduleRecord(
-      profiles: [snapshot], timeZone: .current, previous: first)
+      profiles: [snapshot], timeZone: .current, previous: first, at: start.addingTimeInterval(1800))
     XCTAssertEqual(renamed.entries.first?.eligibleAfter, first.entries.first?.eligibleAfter)
     XCTAssertEqual(
       renamed.current(at: start.addingTimeInterval(1800), after: nil)?.entry.profileName, "Renamed")
     XCTAssertEqual(renamed.entries.first?.domains, ["new.example"])
     snapshot.schedule?.endHour = 16
     let changed = ActiveProfileSyncStore.scheduleRecord(
-      profiles: [snapshot], timeZone: .current, previous: renamed)
+      profiles: [snapshot], timeZone: .current, previous: renamed,
+      at: start.addingTimeInterval(1800))
     XCTAssertNil(changed.current(at: start.addingTimeInterval(1800), after: nil))
     let deleted = ActiveProfileSyncStore.scheduleRecord(
-      profiles: [], timeZone: .current, previous: renamed)
+      profiles: [], timeZone: .current, previous: renamed, at: start.addingTimeInterval(1800))
     XCTAssertNil(deleted.current(at: start.addingTimeInterval(1800), after: nil))
     let readded = ActiveProfileSyncStore.scheduleRecord(
-      profiles: [snapshot], timeZone: .current, previous: deleted)
+      profiles: [snapshot], timeZone: .current, previous: deleted,
+      at: start.addingTimeInterval(1800))
     XCTAssertNil(readded.current(at: start.addingTimeInterval(1800), after: nil))
     let zoneChange = ActiveProfileSyncStore.scheduleRecord(
-      profiles: [snapshot], timeZone: TimeZone(secondsFromGMT: 3600)!, previous: renamed)
+      profiles: [snapshot], timeZone: TimeZone(secondsFromGMT: 3600)!, previous: renamed,
+      at: start.addingTimeInterval(1800))
     XCTAssertNotEqual(zoneChange.entries.first?.eligibleAfter, renamed.entries.first?.eligibleAfter)
+  }
+
+  func testNewerScheduleVersionIsPreservedAndMalformedCurrentCanRecover() throws {
+    let newer = Data("{\"version\":999,\"entries\":\"unreadable\"}".utf8)
+    let now = Date(timeIntervalSince1970: 100)
+    XCTAssertNil(
+      try ActiveProfileSyncStore.scheduleData(
+        profiles: [], timeZone: .gmt, previousData: newer, at: now))
+    let malformed = Data("{\"version\":1,\"entries\":\"unreadable\"}".utf8)
+    let recovered = try XCTUnwrap(
+      ActiveProfileSyncStore.scheduleData(
+        profiles: [], timeZone: .gmt, previousData: malformed, at: now))
+    let decoded = try JSONDecoder().decode(ScheduleSyncRecord.self, from: recovered)
+    XCTAssertEqual(decoded.version, ScheduleSyncRecord.currentVersion)
+    XCTAssertTrue(decoded.entries.isEmpty)
+    XCTAssertNil(
+      try ActiveProfileSyncStore.scheduleData(
+        profiles: [], timeZone: .gmt, previousData: recovered, at: now))
   }
 
   func testOnlyScheduledSessionsPublishTheirStart() {

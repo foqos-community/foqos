@@ -106,10 +106,11 @@ enum ActiveProfileSyncStore {
 
   static func scheduleRecord(
     profiles: [SharedData.ProfileSnapshot], timeZone: TimeZone,
-    previous: ScheduleSyncRecord? = nil
+    previous: ScheduleSyncRecord? = nil, at now: Date = Date()
   )
     -> ScheduleSyncRecord
   {
+    let currentProfileID = previous?.current(at: now, after: nil)?.entry.profileId
     let entries = profiles.compactMap { profile -> ScheduleSyncRecord.Entry? in
       guard profile.enableMacSync == true, let schedule = profile.schedule, schedule.isActive else {
         return nil
@@ -120,7 +121,8 @@ enum ActiveProfileSyncStore {
         ? previous?.entries.first { $0.profileId == profile.id } : nil
       let unchanged =
         previousEntry.map {
-          $0.weekdays == weekdays && $0.startHour == schedule.startHour
+          currentProfileID == profile.id && $0.weekdays == weekdays
+            && $0.startHour == schedule.startHour
             && $0.startMinute == schedule.startMinute && $0.endHour == schedule.endHour
             && $0.endMinute == schedule.endMinute
         } ?? false
@@ -141,22 +143,42 @@ enum ActiveProfileSyncStore {
     return ScheduleSyncRecord(timeZoneIdentifier: timeZone.identifier, entries: entries)
   }
 
-  static func publishSchedules() {
-    let store = NSUbiquitousKeyValueStore.default
-    let previous = store.data(forKey: ScheduleSyncRecord.storeKey).flatMap {
+  private struct ScheduleVersionHeader: Decodable {
+    let version: Int?
+  }
+
+  static func scheduleData(
+    profiles: [SharedData.ProfileSnapshot], timeZone: TimeZone, previousData: Data?, at now: Date
+  ) throws -> Data? {
+    if let previousData,
+      let header = try? JSONDecoder().decode(ScheduleVersionHeader.self, from: previousData),
+      let version = header.version, version > ScheduleSyncRecord.currentVersion
+    {
+      return nil
+    }
+    let previous = previousData.flatMap {
       try? JSONDecoder().decode(ScheduleSyncRecord.self, from: $0)
     }
-    let record = scheduleRecord(
-      profiles: Array(SharedData.profileSnapshots.values), timeZone: .current, previous: previous)
+    let record = scheduleRecord(profiles: profiles, timeZone: timeZone, previous: previous, at: now)
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
-    guard let data = try? encoder.encode(record) else {
+    let data = try encoder.encode(record)
+    return data == previousData ? nil : data
+  }
+
+  static func publishSchedules() {
+    let store = NSUbiquitousKeyValueStore.default
+    do {
+      guard
+        let data = try scheduleData(
+          profiles: Array(SharedData.profileSnapshots.values), timeZone: .current,
+          previousData: store.data(forKey: ScheduleSyncRecord.storeKey), at: Date())
+      else { return }
+      store.set(data, forKey: ScheduleSyncRecord.storeKey)
+      _ = store.synchronize()
+    } catch {
       log.error("Could not encode schedule sync record")
-      return
     }
-    guard store.data(forKey: ScheduleSyncRecord.storeKey) != data else { return }
-    store.set(data, forKey: ScheduleSyncRecord.storeKey)
-    _ = store.synchronize()
   }
 
   private static func state(
