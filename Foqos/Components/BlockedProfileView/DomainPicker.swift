@@ -117,7 +117,7 @@ struct DomainPicker: View {
       return
     }
 
-    guard isValidDomain(trimmedDomain) else {
+    guard isValidDomain(trimmedDomain), !FilterRules.normalize([trimmedDomain]).isEmpty else {
       showError(
         "Enter a valid domain without https:// or www. (e.g., google.com, reddit.com, facebook.com)"
       )
