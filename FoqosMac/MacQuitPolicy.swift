@@ -2,6 +2,10 @@ import Carbon
 import Foundation
 
 enum MacQuitPolicy {
+  static func allowsQuit(isSystemQuit: Bool, saveSucceeded: Bool, isLocked: Bool) -> Bool {
+    isSystemQuit || (saveSucceeded && !isLocked)
+  }
+
   static func isLocked(_ state: ActiveProfileSyncRecord.State?) -> Bool {
     state != nil && state != .inactive
   }

@@ -118,7 +118,11 @@ final class FoqosOnboardingWindowController: NSObject, ObservableObject, NSWindo
 final class FoqosMacAppDelegate: NSObject, NSApplicationDelegate {
   private var filterManager: FoqosFilterManager?
   private var controller: FoqosMacController?
-  private var isWaitingToQuit = false
+  private enum PendingQuit {
+    case ordinary
+    case system
+  }
+  private var pendingQuit: PendingQuit?
   private var loginItemController: FoqosLoginItemController?
   private var onboardingController: FoqosOnboardingWindowController?
   private var hasFinishedLaunching = false
@@ -150,19 +154,26 @@ final class FoqosMacAppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    if MacQuitPolicy.isSystemQuit(NSAppleEventManager.shared().currentAppleEvent) {
-      return .terminateNow
+    let isSystemQuit = MacQuitPolicy.isSystemQuit(NSAppleEventManager.shared().currentAppleEvent)
+    if pendingQuit != nil {
+      if isSystemQuit { pendingQuit = .system }
+      return .terminateLater
     }
-    guard let controller, let filterManager, !controller.isLocked else {
+    guard let controller, let filterManager else {
+      return isSystemQuit ? .terminateNow : .terminateCancel
+    }
+    if !isSystemQuit && controller.isLocked {
       MacDiagnostics.shared.record("app.quit_refused", "An iPhone session prevents quitting.")
       return .terminateCancel
     }
-    guard !isWaitingToQuit else { return .terminateLater }
-    isWaitingToQuit = true
-    let pending = filterManager.prepareToQuit { [weak self, weak controller] success in
+    pendingQuit = isSystemQuit ? .system : .ordinary
+    let pending = filterManager.prepareToQuit(isSystemQuit: isSystemQuit) {
+      [weak self, weak controller] success in
       guard let self else { return }
-      self.isWaitingToQuit = false
-      let allowed = success && controller?.isLocked == false
+      let allowed = MacQuitPolicy.allowsQuit(
+        isSystemQuit: self.pendingQuit == .system, saveSucceeded: success,
+        isLocked: controller?.isLocked != false)
+      self.pendingQuit = nil
       if !allowed {
         MacDiagnostics.shared.record(
           "app.quit_refused", "Rules did not settle or an iPhone session started.", level: .warning)
@@ -170,7 +181,7 @@ final class FoqosMacAppDelegate: NSObject, NSApplicationDelegate {
       sender.reply(toApplicationShouldTerminate: allowed)
     }
     if pending { return .terminateLater }
-    isWaitingToQuit = false
+    pendingQuit = nil
     return .terminateNow
   }
 
