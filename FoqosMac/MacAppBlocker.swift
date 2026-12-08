@@ -20,6 +20,11 @@ extension NSRunningApplication: MacRunningApplication {
 
 @MainActor
 final class MacAppBlocker {
+  static func activeProfileID(for record: ActiveProfileSyncRecord?, at date: Date) -> UUID? {
+    guard MacBlockingPolicy.effectiveState(for: record, at: date) == .active else { return nil }
+    return record?.profileId
+  }
+
   typealias Sleep = () async throws -> Void
   private let runningApplications: () -> [any MacRunningApplication]
   private let sleep: Sleep

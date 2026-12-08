@@ -23,6 +23,32 @@ final class MacAppBlockingTests: XCTestCase {
     }
   }
 
+  func testAppPolicyIgnoresWebsiteRulesAndFollowsEffectiveState() {
+    let profile = UUID()
+    let now = Date(timeIntervalSince1970: 1_000)
+    func record(
+      _ state: ActiveProfileSyncRecord.State, mode: ActiveProfileSyncRecord.DomainMode,
+      deadline: Date? = nil
+    ) -> ActiveProfileSyncRecord {
+      ActiveProfileSyncRecord(
+        profileId: profile, profileName: "Work", sessionId: "fixture", domains: [],
+        domainMode: mode, state: state, updatedAt: now,
+        pauseEndsAt: state == .paused ? deadline : nil,
+        breakEndsAt: state == .breakActive ? deadline : nil)
+    }
+    XCTAssertEqual(
+      MacAppBlocker.activeProfileID(for: record(.active, mode: .block), at: now), profile)
+    XCTAssertEqual(
+      MacAppBlocker.activeProfileID(for: record(.active, mode: .allowOnly), at: now), profile)
+    XCTAssertNil(MacAppBlocker.activeProfileID(for: nil, at: now))
+    for state in [ActiveProfileSyncRecord.State.paused, .breakActive, .inactive] {
+      XCTAssertNil(MacAppBlocker.activeProfileID(for: record(state, mode: .block), at: now))
+    }
+    XCTAssertEqual(
+      MacAppBlocker.activeProfileID(for: record(.paused, mode: .block, deadline: now), at: now),
+      profile)
+  }
+
   func testEnforcementAndCancellation() async {
     let app = FakeApp()
     var continuation: CheckedContinuation<Void, Error>?

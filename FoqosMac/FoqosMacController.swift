@@ -5,6 +5,9 @@ import Foundation
 final class FoqosMacController: ObservableObject {
   @Published private(set) var syncedRecord: ActiveProfileSyncRecord?
 
+  let appSettings: MacAppSettingsModel
+  private var appBlocker: MacAppBlocker!
+
   private let cloudStore = NSUbiquitousKeyValueStore.default
   private let filterManager: FoqosFilterManager
   private var cloudObserver: NSObjectProtocol?
@@ -36,8 +39,25 @@ final class FoqosMacController: ObservableObject {
     FileManager.default.ubiquityIdentityToken != nil
   }
 
-  init(filterManager: FoqosFilterManager = FoqosFilterManager()) {
+  init(
+    filterManager: FoqosFilterManager = FoqosFilterManager(),
+    appSettings: MacAppSettingsModel = MacAppSettingsModel()
+  ) {
     self.filterManager = filterManager
+    self.appSettings = appSettings
+    self.appBlocker = MacAppBlocker(
+      runningApplications: { NSWorkspace.shared.runningApplications },
+      center: NSWorkspace.shared.notificationCenter,
+      onFailure: { [weak appSettings] in
+        appSettings?.reportFailure()
+        MacDiagnostics.shared.record(
+          "apps.quit_failed", "Unable to force-quit a selected app.", level: .warning)
+      },
+      isCurrent: { [weak self] in
+        MacBlockingPolicy.effectiveState(for: self?.syncedRecord, at: Date()) == .active
+      }
+    )
+    appSettings.onChange = { [weak self] in self?.applyAppRules() }
 
     startObserving()
     refreshFromCloud(trigger: "app_launch")
@@ -156,7 +176,25 @@ final class FoqosMacController: ObservableObject {
     }
   }
 
+  private func applyAppRules() {
+    let now = Date()
+    let state = MacBlockingPolicy.effectiveState(for: syncedRecord, at: now)
+    if let record = syncedRecord, record.state != .inactive {
+      appSettings.observe(profileID: record.profileId, name: record.profileName)
+    }
+    let profileID = MacAppBlocker.activeProfileID(for: syncedRecord, at: now)
+    let ids = Set(profileID.flatMap { appSettings.selections[$0] }?.map(\.bundleID) ?? [])
+    appSettings.setState(
+      isLocked: isLocked, isEnforcing: profileID != nil && !ids.isEmpty,
+      isPausedOrOnBreak: state == .paused || state == .breakActive
+    )
+    appBlocker.update(
+      profileID: profileID, sessionID: state == .active ? syncedRecord?.sessionId : nil,
+      bundleIDs: ids)
+  }
+
   private func applyCurrentRules(attemptID: String) {
+    applyAppRules()
     transitionTimer?.invalidate()
     transitionTimer = nil
     let now = Date()

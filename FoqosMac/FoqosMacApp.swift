@@ -5,6 +5,7 @@ import SwiftUI
 struct FoqosMacApp: App {
   @NSApplicationDelegateAdaptor(FoqosMacAppDelegate.self) private var appDelegate
 
+  @StateObject private var appSettings: MacAppSettingsModel
   @StateObject private var controller: FoqosMacController
   @StateObject private var filterManager: FoqosFilterManager
   @StateObject private var loginItemController: FoqosLoginItemController
@@ -20,11 +21,13 @@ struct FoqosMacApp: App {
     MacDiagnostics.shared.record(
       "app.launched", "Foqos Mac launched; local diagnostics are active.", fields: appFields)
     MacDiagnostics.shared.updateState("app", fields: appFields)
+    let appSettings = MacAppSettingsModel()
+    _appSettings = StateObject(wrappedValue: appSettings)
     let filterManager = FoqosFilterManager()
     let loginItemController = FoqosLoginItemController()
     let onboardingController = FoqosOnboardingWindowController(
       filterManager: filterManager, loginItemController: loginItemController)
-    let controller = FoqosMacController(filterManager: filterManager)
+    let controller = FoqosMacController(filterManager: filterManager, appSettings: appSettings)
     _filterManager = StateObject(wrappedValue: filterManager)
     _loginItemController = StateObject(wrappedValue: loginItemController)
     _controller = StateObject(wrappedValue: controller)
@@ -65,6 +68,7 @@ struct FoqosMacApp: App {
     MenuBarExtra {
       MenuBarContentView()
         .environmentObject(controller)
+        .environmentObject(appSettings)
         .environmentObject(filterManager)
         .environmentObject(loginItemController)
         .environmentObject(onboardingController)
@@ -80,7 +84,8 @@ struct FoqosMacApp: App {
     case .approvalRequired, .disabled, .failed, .notConfigured, .requiresRestart:
       return "exclamationmark.triangle.fill"
     case .enabled:
-      return controller.isBlocking ? "hourglass.circle.fill" : "hourglass"
+      return controller.isBlocking || appSettings.isEnforcing
+        ? "hourglass.circle.fill" : "hourglass"
     case .activatingExtension, .configuringFilter, .unknown:
       return "hourglass"
     }
