@@ -64,16 +64,32 @@ final class FoqosLoginItemControllerTests: XCTestCase {
     fake.error = NSError(domain: "SMAppServiceErrorDomain", code: 1)
     let diagnostics = MacDiagnostics(directory: directory)
     let controller = makeController(fake, diagnostics: diagnostics)
-    controller.setEnabled(true)
-    controller.refresh()
+    XCTAssertNotNil(controller.setEnabled(true))
     XCTAssertEqual(controller.status, .notRegistered)
-    let state = try await exportedState(diagnostics)
+    var state = try await exportedState(diagnostics)
     XCTAssertEqual(state["loginItem"]?["status"], "notRegistered")
     XCTAssertNil(state["loginItem"]?["errorCode"])
+    let files = try unpackDiagnosticsArchive(try await diagnostics.exportArchive(), in: directory)
+    let entries = try Data(contentsOf: files.appendingPathComponent("events.jsonl"))
+      .split(separator: 0x0A).map {
+        try JSONDecoder().decode(MacDiagnostics.Entry.self, from: Data($0))
+      }
+    XCTAssertTrue(
+      entries.contains { $0.event == "login_item.update_failed" && $0.fields["errorCode"] == "1" })
+    fake.status = .enabled
+    controller.refresh()
+    XCTAssertEqual(controller.status, .enabled)
+    state = try await exportedState(diagnostics)
+    XCTAssertEqual(state["loginItem"]?["status"], "enabled")
+    XCTAssertNil(state["loginItem"]?["errorCode"])
+    fake.status = .notRegistered
     fake.error = nil
     fake.statusAfterRegister = .enabled
-    controller.setEnabled(true)
+    XCTAssertNil(controller.setEnabled(true))
     XCTAssertEqual(controller.status, .enabled)
+    XCTAssertEqual(fake.registerCount, 2)
+    state = try await exportedState(diagnostics)
+    XCTAssertEqual(state["loginItem"]?["status"], "enabled")
   }
 
   func testGivenStatusChangedInSystemSettings_WhenRefreshed_ThenStatusFollowsMacOS() {
@@ -87,76 +103,46 @@ final class FoqosLoginItemControllerTests: XCTestCase {
   }
 
   func testGivenOptOutBeforeSetup_WhenControllerRecreatedAndSetupCompleted_ThenDoesNotRegister() {
-    let fake = FakeService()
-    fake.status = .enabled
-    makeController(fake).setEnabled(false)
-    makeController(fake).completeFirstSetup()
-    XCTAssertEqual(fake.registerCount, 0)
-    XCTAssertEqual(fake.status, .notRegistered)
+    for initial: SMAppService.Status in [.enabled, .notRegistered] {
+      for recreate in [false, true] {
+        defaults.removePersistentDomain(forName: suiteName)
+        let fake = FakeService()
+        fake.status = initial
+        let controller = makeController(fake)
+        XCTAssertNil(controller.setEnabled(false))
+        let setupController = recreate ? makeController(fake) : controller
+        XCTAssertNil(setupController.completeFirstSetup())
+        XCTAssertEqual(fake.registerCount, 0)
+        XCTAssertEqual(fake.status, .notRegistered)
+      }
+    }
   }
 
   func testGivenFailedOptIn_WhenSetupCompleted_ThenRetriesRegistration() {
-    let fake = FakeService()
-    fake.statusAfterRegister = .notRegistered
-    fake.error = NSError(domain: "fixture", code: 1)
-    let controller = makeController(fake)
-    controller.setEnabled(true)
-    XCTAssertEqual(fake.registerCount, 1)
-    fake.error = nil
-    fake.statusAfterRegister = .enabled
-    makeController(fake).completeFirstSetup()
-    XCTAssertEqual(fake.registerCount, 2)
-    XCTAssertEqual(fake.status, .enabled)
-  }
-
-  func testGivenOptOutThenOptInFails_WhenSetupCompleted_ThenRetries() {
-    let fake = FakeService()
-    let controller = makeController(fake)
-    controller.setEnabled(false)
-    fake.statusAfterRegister = .notRegistered
-    fake.error = NSError(domain: "fixture", code: 1)
-    controller.setEnabled(true)
-    fake.error = nil
-    fake.statusAfterRegister = .enabled
-    controller.completeFirstSetup()
-    XCTAssertEqual(fake.registerCount, 2)
-    XCTAssertEqual(fake.status, .enabled)
+    for priorOptOut in [false, true] {
+      for recreate in [false, true] {
+        defaults.removePersistentDomain(forName: suiteName)
+        let fake = FakeService()
+        let controller = makeController(fake)
+        if priorOptOut { controller.setEnabled(false) }
+        fake.statusAfterRegister = .notRegistered
+        fake.error = NSError(domain: "fixture", code: 1)
+        XCTAssertNotNil(controller.setEnabled(true))
+        XCTAssertEqual(fake.registerCount, 1)
+        fake.error = nil
+        fake.statusAfterRegister = .enabled
+        let setupController = recreate ? makeController(fake) : controller
+        XCTAssertNil(setupController.completeFirstSetup())
+        XCTAssertEqual(fake.registerCount, 2)
+        XCTAssertEqual(fake.status, .enabled)
+      }
+    }
   }
 
   func testGivenNoChoice_WhenSetupCompleted_ThenRequestsLogin() {
     let fake = FakeService()
-    makeController(fake).completeFirstSetup()
-    XCTAssertEqual(fake.registerCount, 1)
-    XCTAssertEqual(fake.status, .enabled)
-  }
-
-  func testGivenFailedRegistration_WhenStatusRecovers_ThenDiagnosticsShowActualStatus() async throws
-  {
-    let fake = FakeService()
-    fake.error = NSError(domain: "fixture", code: 1)
-    let diagnostics = MacDiagnostics(directory: directory)
-    let controller = makeController(fake, diagnostics: diagnostics)
-    controller.setEnabled(true)
-    controller.refresh()
-    fake.status = .enabled
-    controller.refresh()
-    let state = try await exportedState(diagnostics)
-    XCTAssertEqual(state["loginItem"]?["status"], "enabled")
-    XCTAssertNil(state["loginItem"]?["errorCode"])
-  }
-
-  func testGivenRevokedApproval_WhenCancelled_ThenRegistrationIsRemoved() {
-    let fake = FakeService()
-    fake.status = .requiresApproval
-    let controller = makeController(fake)
-    XCTAssertNotEqual(controller.status, .enabled)
-    controller.setEnabled(false)
-    XCTAssertEqual(controller.status, .notRegistered)
-  }
-
-  func testGivenFirstSetup_WhenRegistrationSucceeds_ThenNoWarning() {
-    let fake = FakeService()
     XCTAssertNil(makeController(fake).completeFirstSetup())
+    XCTAssertEqual(fake.registerCount, 1)
     XCTAssertEqual(fake.status, .enabled)
   }
 
@@ -173,14 +159,6 @@ final class FoqosLoginItemControllerTests: XCTestCase {
     let fake = FakeService()
     fake.statusAfterRegister = .requiresApproval
     XCTAssertEqual(makeController(fake).completeFirstSetup(), .approval)
-  }
-
-  func testGivenExplicitOptOut_WhenSetupCompleted_ThenNoWarningOrRegistration() {
-    let fake = FakeService()
-    let controller = makeController(fake)
-    controller.setEnabled(false)
-    XCTAssertNil(controller.completeFirstSetup())
-    XCTAssertEqual(fake.registerCount, 0)
   }
 
   func testGivenPendingRequest_WhenSkipping_ThenWithdrawsAndPersistsOff() {
@@ -225,7 +203,8 @@ final class FoqosLoginItemControllerTests: XCTestCase {
       entries.contains { $0.event == "login_item.update_failed" && $0.fields["errorCode"] == "11" })
   }
 
-  func testGivenFailedCancellation_WhenRecreatedAndSetupCompletes_ThenReflectsStatusWithoutWriting() {
+  func testGivenFailedCancellation_WhenRecreatedAndSetupCompletes_ThenReflectsStatusWithoutWriting()
+  {
     for status: SMAppService.Status in [.requiresApproval, .enabled] {
       let fake = FakeService()
       fake.status = status
