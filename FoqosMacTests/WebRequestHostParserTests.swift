@@ -45,6 +45,21 @@ final class WebRequestHostParserTests: XCTestCase {
     }
   }
 
+  func testDisabledHTTPRemainsUnknownUntilActivation() {
+    let request = Data("GET / HTTP/1.1\r\nHost: allowed.example\r\n\r\n".utf8)
+    guard case .notClientHello = WebRequestHostParser.parse(request, isEnabled: false) else {
+      return XCTFail("Disabled filtering must inspect TLS only")
+    }
+    var flows = TrackedWebFlows<String>()
+    flows.track("flow", name: nil, for: UUID())
+    let enabled = FilterRules(isEnabled: true, domains: ["blocked.example"])
+    XCTAssertEqual(flows.removeFlowsToClose(from: .disabled, to: enabled), ["flow"])
+    guard case .hostname(let host) = WebRequestHostParser.parse(request, isEnabled: true) else {
+      return XCTFail("Enabled filtering must inspect HTTP")
+    }
+    XCTAssertEqual(host, "allowed.example")
+  }
+
   func testLearnedHostDrivesLaterRuleChanges() {
     let request = Data("GET / HTTP/1.1\r\nHost: blocked.example\r\n\r\n".utf8)
     guard case .hostname(let host) = WebRequestHostParser.parse(request) else {
@@ -166,7 +181,7 @@ final class WebRequestHostParserTests: XCTestCase {
       + [0, 0, 2, 0x13, 1, 1, 0, 0, UInt8(extensions.count)] + extensions
     let handshake: [UInt8] = [1, 0, 0, UInt8(hello.count)] + hello
     let record = Data([22, 3, 3, 0, UInt8(handshake.count)] + handshake)
-    guard case .hostname(let hostname) = WebRequestHostParser.parse(record) else {
+    guard case .hostname(let hostname) = WebRequestHostParser.parse(record, isEnabled: false) else {
       return XCTFail("Expected TLS server name")
     }
     XCTAssertEqual(hostname, "blocked.example")

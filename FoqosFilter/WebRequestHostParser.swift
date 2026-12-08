@@ -2,7 +2,8 @@ import CFNetwork
 import Foundation
 
 enum WebRequestHostParser {
-  static func parse(_ data: Data) -> TLSClientHelloParseResult {
+  static func parse(_ data: Data, isEnabled: Bool = true) -> TLSClientHelloParseResult {
+    if !isEnabled { return TLSClientHelloParser.parse(data) }
     guard let first = data.first else { return .needMoreData(1) }
     if first == 22 {
       return TLSClientHelloParser.parse(data)

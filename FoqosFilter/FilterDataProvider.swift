@@ -84,12 +84,18 @@ final class FilterDataProvider: NEFilterDataProvider {
       return .allow()
     }
 
-    switch WebRequestHostParser.parse(data) {
+    stateLock.lock()
+    let isEnabled = rules.isEnabled
+    stateLock.unlock()
+
+    switch WebRequestHostParser.parse(data, isEnabled: isEnabled) {
     case .hostname(let hostname):
       stateLock.lock()
       outboundBuffers.removeValue(forKey: flow.identifier)
-      activeWebFlows.learn(hostname, for: flow.identifier)
       let rules = self.rules
+      if rules.isEnabled || data.first == 22 {
+        activeWebFlows.learn(hostname, for: flow.identifier)
+      }
       stateLock.unlock()
       return dataVerdict(for: hostname, rules: rules)
 
