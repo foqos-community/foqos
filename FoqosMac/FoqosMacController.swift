@@ -4,6 +4,14 @@ import Foundation
 @MainActor
 final class FoqosMacController: ObservableObject {
   @Published private(set) var syncedRecord: ActiveProfileSyncRecord?
+  private var schedules: ScheduleSyncRecord?
+
+  private func resolution(at date: Date = Date()) -> MacBlockingPolicy.Resolution {
+    MacBlockingPolicy.resolve(record: syncedRecord, schedules: schedules, at: date)
+  }
+
+  var effectiveRecord: ActiveProfileSyncRecord? { resolution().record }
+  var isMacScheduleActive: Bool { resolution().isMacScheduleActive }
 
   private let cloudStore = NSUbiquitousKeyValueStore.default
   private let filterManager: FoqosFilterManager
@@ -15,7 +23,7 @@ final class FoqosMacController: ObservableObject {
   private let diagnostics = MacDiagnostics.shared
 
   private var blockingDecision: MacBlockingPolicy.Decision {
-    MacBlockingPolicy.decision(for: syncedRecord)
+    MacBlockingPolicy.decision(for: effectiveRecord)
   }
 
   var isLocked: Bool {
@@ -27,7 +35,7 @@ final class FoqosMacController: ObservableObject {
   var activeDomains: [String] { isBlocking ? blockingDecision.rules.domains : [] }
 
   var effectiveState: ActiveProfileSyncRecord.State? {
-    MacBlockingPolicy.effectiveState(for: syncedRecord)
+    MacBlockingPolicy.effectiveState(for: effectiveRecord)
   }
 
   var isAllowModeActive: Bool { blockingDecision.reason == .allowModeUnsupportedOnMac }
@@ -69,6 +77,33 @@ final class FoqosMacController: ObservableObject {
       level: accepted && isICloudAvailable ? .info : .warning, fields: fields
     )
 
+    if let scheduleData = cloudStore.data(forKey: ScheduleSyncRecord.storeKey) {
+      do {
+        let decoded = try JSONDecoder().decode(ScheduleSyncRecord.self, from: scheduleData)
+        if TimeZone(identifier: decoded.timeZoneIdentifier) == nil {
+          schedules = nil
+          diagnostics.record(
+            "schedule.decode_failed", "Schedule time zone is unknown.", level: .error)
+        } else {
+          schedules = decoded
+        }
+        if decoded.invalidEntryCount > 0 {
+          diagnostics.record(
+            "schedule.invalid_entries", "Invalid schedule entries were dropped.",
+            level: .warning, fields: ["count": String(decoded.invalidEntryCount)])
+        }
+      } catch {
+        schedules = nil
+        diagnostics.record(
+          "schedule.decode_failed", "The schedule record could not be decoded.", level: .error)
+      }
+    } else {
+      schedules = nil
+    }
+    refreshPhoneRecord(fields: fields, attemptID: attemptID)
+  }
+
+  private func refreshPhoneRecord(fields: [String: String], attemptID: String) {
     guard let data = cloudStore.data(forKey: ActiveProfileSyncRecord.storeKey) else {
       syncedRecord = nil
       diagnostics.record(
@@ -100,7 +135,7 @@ final class FoqosMacController: ObservableObject {
         .merging(["payloadBytes": String(data.count), "result": "decode_failed"]) { _, new in new }
       diagnostics.record(
         "sync.decode_failed",
-        "The cached profile could not be decoded. Blocking rules will be disabled.",
+        "The cached profile could not be decoded. Evaluating available schedules.",
         level: .error, fields: details
       )
       diagnostics.updateState("sync", fields: details)
@@ -160,14 +195,24 @@ final class FoqosMacController: ObservableObject {
     transitionTimer?.invalidate()
     transitionTimer = nil
     let now = Date()
-    let decision = MacBlockingPolicy.decision(for: syncedRecord, at: now)
-    if let deadline = MacBlockingPolicy.transitionDeadline(for: syncedRecord), deadline > now {
+    let resolved = resolution(at: now)
+    let decision = MacBlockingPolicy.decision(for: resolved.record, at: now)
+    if let deadline = resolved.nextTransition {
       let timer = Timer(fire: deadline, interval: 0, repeats: false) { [weak self] _ in
         Task { @MainActor in self?.applyCurrentRules(attemptID: UUID().uuidString) }
       }
       transitionTimer = timer
       RunLoop.main.add(timer, forMode: .common)
     }
+    diagnostics.record(
+      "schedule.decision", "Resolved phone and schedule state.",
+      fields: [
+        "source": resolved.isMacScheduleActive ? "mac_schedule" : "phone",
+        "profileID": resolved.record?.profileId?.uuidString ?? "none",
+        "start": resolved.isMacScheduleActive
+          ? String(resolved.record!.updatedAt.timeIntervalSince1970) : "none",
+        "end": resolved.record?.scheduledEndsAt.map { String($0.timeIntervalSince1970) } ?? "none",
+      ])
     objectWillChange.send()
     let fields = [
       "attemptID": attemptID, "reason": decision.reason.rawValue,

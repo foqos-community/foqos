@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F01200012FD0000400000001 /* ScheduleSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01200052FD0000400000001 /* ScheduleSyncRecord.swift */; };
+		F01200022FD0000400000001 /* ScheduleSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01200052FD0000400000001 /* ScheduleSyncRecord.swift */; };
+		F01200032FD0000400000001 /* ScheduleSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01200052FD0000400000001 /* ScheduleSyncRecord.swift */; };
+		F01200042FD0000400000001 /* ScheduleSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01200052FD0000400000001 /* ScheduleSyncRecord.swift */; };
 		8017130B2DE6C78C00B77FE1 /* DeviceActivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80DBF6132CB776D100EEA8A6 /* DeviceActivity.framework */; };
 		801713132DE6C78C00B77FE1 /* FoqosDeviceMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8017130A2DE6C78C00B77FE1 /* FoqosDeviceMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		803989B32CCC06D600E87F57 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 803989B22CCC06D600E87F57 /* StoreKit.framework */; };
@@ -130,6 +134,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F01200052FD0000400000001 /* ScheduleSyncRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleSyncRecord.swift; sourceTree = "<group>"; };
 		8017130A2DE6C78C00B77FE1 /* FoqosDeviceMonitor.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FoqosDeviceMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		801B20952CB363A10073E9E2 /* foqos.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = foqos.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		801B20A62CB363A20073E9E2 /* foqosTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = foqosTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -556,6 +561,7 @@
 				F0A300012F80000300000001 /* FilterRules.swift */,
 				F0A300022F80000300000001 /* ActiveProfileSyncRecord.swift */,
 				F0F400032FD0000400000001 /* MacBlockingPolicy.swift */,
+				F01200052FD0000400000001 /* ScheduleSyncRecord.swift */,
 				F0A400012F80000400000001 /* Assets.xcassets */,
 				F0A400032F80000400000001 /* foqos-icon.icon */,
 			);
@@ -959,6 +965,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F0F200012FD0000200000001 /* ActiveProfileSyncRecord.swift in Sources */,
+				F01200012FD0000400000001 /* ScheduleSyncRecord.swift in Sources */,
 				F0F200022FD0000200000001 /* FilterRules.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -968,6 +975,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F0A300082F80000300000001 /* ActiveProfileSyncRecord.swift in Sources */,
+				F01200022FD0000400000001 /* ScheduleSyncRecord.swift in Sources */,
 				F0A300092F80000300000001 /* FilterRules.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1015,6 +1023,7 @@
 				F0D100012FB0000100000001 /* FilterExtensionVersionPolicy.swift in Sources */,
 				F0A300052F80000300000001 /* FilterRules.swift in Sources */,
 				F0A300072F80000300000001 /* ActiveProfileSyncRecord.swift in Sources */,
+				F01200032FD0000400000001 /* ScheduleSyncRecord.swift in Sources */,
 				F0F400012FD0000400000001 /* MacBlockingPolicy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1036,6 +1045,7 @@
 				F0F100062FD0000100000001 /* FoqosMac/FoqosLoginItemController.swift in Sources */,
 				F0F200032FD0000200000001 /* FoqosMac/MacQuitPolicy.swift in Sources */,
 				F0F100052FD0000100000001 /* ActiveProfileSyncRecord.swift in Sources */,
+				F01200042FD0000400000001 /* ScheduleSyncRecord.swift in Sources */,
 				F0F400022FD0000400000001 /* MacBlockingPolicy.swift in Sources */,
 				F0E100022FC0000100000001 /* FilterExtensionBundleLocator.swift in Sources */,
 				F0D100022FB0000100000001 /* FilterExtensionVersionPolicy.swift in Sources */,

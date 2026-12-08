@@ -56,6 +56,62 @@ final class ScheduledSessionDeadlineTests: XCTestCase {
     }
   }
 
+  func testSharedEndMatchesScheduleForLateOvernightFullDayAndDST() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/Edmonton")!
+    for (month, day, startHour, endHour, actualHour, minute) in [
+      (11, 14, 9, 10, 9, 7), (11, 15, 22, 6, 2, 0),
+      (11, 14, 9, 9, 9, 0), (3, 8, 22, 6, 22, 0), (11, 1, 22, 6, 22, 0),
+    ] {
+      let start = calendar.date(
+        from: DateComponents(
+          year: 2025, month: month, day: day,
+          hour: actualHour, minute: minute))!
+      let schedule = BlockedProfileSchedule(
+        days: [.saturday], startHour: startHour, startMinute: 0,
+        endHour: endHour, endMinute: 0)
+      let entry = ScheduleSyncRecord.Entry(
+        profileId: UUID(), profileName: "Fixture", domains: [], domainMode: .block,
+        weekdays: [7], startHour: startHour, startMinute: 0, endHour: endHour,
+        endMinute: 0, eligibleAfter: .distantPast)
+      XCTAssertEqual(
+        entry.endDate(for: start, calendar: calendar),
+        schedule.endDate(forSessionStartingAt: start, calendar: calendar))
+    }
+  }
+
+  func testSchedulePublicationIncludesSyncedProfilesAndStopMarkerIsStable() {
+    let profile = BlockedProfiles(name: "Fixture", blockingStrategyId: ManualBlockingStrategy.id)
+    profile.enableMacSync = true
+    profile.schedule = BlockedProfileSchedule(
+      days: [.monday], startHour: 9, startMinute: 0,
+      endHour: 17, endMinute: 0)
+    var snapshot = BlockedProfiles.getSnapshot(for: profile)
+    snapshot.domains = []
+    snapshot.enableAllowModeDomains = true
+    let valid = ActiveProfileSyncStore.scheduleRecord(profiles: [snapshot], timeZone: .gmt)
+    XCTAssertEqual(valid.entries.count, 1)
+    XCTAssertEqual(valid.entries.first?.domainMode, .allowOnly)
+    snapshot.enableMacSync = false
+    XCTAssertTrue(
+      ActiveProfileSyncStore.scheduleRecord(profiles: [snapshot], timeZone: .gmt).entries.isEmpty)
+    snapshot.enableMacSync = true
+    snapshot.schedule?.days = []
+    XCTAssertTrue(
+      ActiveProfileSyncStore.scheduleRecord(profiles: [snapshot], timeZone: .gmt).entries.isEmpty)
+
+    let start = Date(timeIntervalSince1970: 100)
+    let active = ActiveProfileSyncRecord(
+      profileId: nil, profileName: nil, sessionId: nil,
+      domains: [], domainMode: .block, state: .active, updatedAt: start)
+    let stop = ActiveProfileSyncStore.record(
+      session: nil, profile: nil, at: start.addingTimeInterval(10), previous: active)
+    XCTAssertEqual(stop.stoppedAt, start.addingTimeInterval(10))
+    let republish = ActiveProfileSyncStore.record(
+      session: nil, profile: nil, at: start.addingTimeInterval(20), previous: stop)
+    XCTAssertEqual(republish.stoppedAt, stop.stoppedAt)
+  }
+
   private func makeSession(
     startHour: Int, endHour: Int, actualStartHour: Int, minute: Int = 0, day: Int = 14
   ) -> BlockedProfileSession {

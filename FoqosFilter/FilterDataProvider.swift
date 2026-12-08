@@ -132,7 +132,8 @@ final class FilterDataProvider: NEFilterDataProvider {
     let updatedRules = intent.effective(at: now)
     deadlineTimer?.cancel()
     deadlineTimer = nil
-    if !intent.isEnabled, let deadline = intent.resumeAt, deadline > now {
+    let deadlines = [intent.isEnabled ? nil : intent.resumeAt, intent.scheduledEndsAt]
+    if let deadline = deadlines.compactMap({ $0 }).filter({ $0 > now }).min() {
       let timer = DispatchSource.makeTimerSource(queue: .global())
       timer.schedule(wallDeadline: .now() + deadline.timeIntervalSinceNow)
       timer.setEventHandler { [weak self] in self?.reloadRules() }

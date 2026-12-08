@@ -79,6 +79,7 @@ class StrategyManager: ObservableObject {
   func loadActiveSession(context: ModelContext) {
     activeSession = getActiveSession(context: context)
     ActiveProfileSyncStore.publish(session: activeSession)
+    ActiveProfileSyncStore.publishSchedules()
 
     if activeSession?.isActive == true {
       startTimer()
