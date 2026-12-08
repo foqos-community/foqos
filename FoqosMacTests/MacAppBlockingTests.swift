@@ -84,6 +84,19 @@ final class MacAppBlockingTests: XCTestCase {
     }
   }
 
+  func testReusedPIDWithDifferentLaunchDateIsASeparateProcess() {
+    let first = FakeApp()
+    let replacement = FakeApp()
+    first.launchDate = Date(timeIntervalSince1970: 100)
+    replacement.launchDate = Date(timeIntervalSince1970: 200)
+    let blocker = MacAppBlocker(runningApplications: { [first] }, processID: 99)
+    blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
+    blocker.consider(replacement)
+    XCTAssertEqual(first.terminateCount, 1)
+    XCTAssertEqual(replacement.terminateCount, 1)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+  }
+
   func testReusedPIDDoesNotReceiveOldProcessWork() async {
     let first = FakeApp()
     let replacement = FakeApp()
