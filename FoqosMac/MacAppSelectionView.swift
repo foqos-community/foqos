@@ -127,12 +127,19 @@ struct MacAppSelectionView: View {
     }
 
     if let errorMessage = model.errorMessage {
-      Text(errorMessage)
-        .font(.caption)
-        .foregroundStyle(.orange)
-        .fixedSize(horizontal: false, vertical: true)
+      errorText(errorMessage)
+    }
+    if let quitFailureMessage = model.quitFailureMessage {
+      errorText(quitFailureMessage)
     }
 
+  }
+
+  private func errorText(_ message: String) -> some View {
+    Text(message)
+      .font(.caption)
+      .foregroundStyle(.orange)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   private var selectedProfile: MacAppProfile? {
