@@ -89,6 +89,40 @@ final class TLSClientHelloParserTests: XCTestCase {
     }
   }
 
+  func testParsesClientHelloSplitAcrossTLSRecords() {
+    let name = Array("split.example.com".utf8)
+    func uint16(_ value: Int) -> [UInt8] {
+      [UInt8(value >> 8), UInt8(value & 0xff)]
+    }
+    let serverName = uint16(name.count + 3) + [0] + uint16(name.count) + name
+    let serverNameExtension = [UInt8(0), 0] + uint16(serverName.count) + serverName
+    let body =
+      [UInt8(3), 3] + [UInt8](repeating: 0, count: 32) + [0, 0, 2, 0x13, 1, 1, 0]
+      + uint16(serverNameExtension.count) + serverNameExtension
+    let handshake = [UInt8(1), 0, UInt8(body.count >> 8), UInt8(body.count & 0xff)] + body
+
+    func record(_ payload: ArraySlice<UInt8>) -> [UInt8] {
+      [22, 3, 3] + uint16(payload.count) + payload
+    }
+
+    for split in [2, handshake.count / 2] {
+      let reframed = Data(record(handshake[..<split]) + record(handshake[split...]))
+      for count in 0..<reframed.count {
+        guard case .needMoreData(let needed) = TLSClientHelloParser.parse(reframed.prefix(count))
+        else {
+          XCTFail("Expected more data at byte \(count), split at \(split)")
+          continue
+        }
+        XCTAssertGreaterThan(needed, count)
+      }
+      guard case .hostname(let hostname) = TLSClientHelloParser.parse(reframed) else {
+        XCTFail("Expected hostname with split at \(split)")
+        continue
+      }
+      XCTAssertEqual(hostname, "split.example.com")
+    }
+  }
+
   func testRejectsPlainTCPData() {
     let request = Data("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n".utf8)
 
