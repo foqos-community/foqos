@@ -49,6 +49,9 @@ final class WebRequestHostParserTests: XCTestCase {
   }
 
   func testDisabledHTTPRemainsUnknownUntilActivation() {
+    guard case .notClientHello = WebRequestHostParser.parse(Data("G".utf8), isEnabled: false) else {
+      return XCTFail("Disabled inspection must release a non-TLS first byte")
+    }
     let request = Data("GET / HTTP/1.1\r\nHost: allowed.example\r\n\r\n".utf8)
     guard case .notClientHello = WebRequestHostParser.parse(request, isEnabled: false) else {
       return XCTFail("Disabled filtering must inspect TLS only")
