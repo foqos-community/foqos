@@ -23,6 +23,9 @@ final class WebRequestHostParserTests: XCTestCase {
       "GET http://xn--bcher-kva.example/path HTTP/1.1\r\nHost: cdn.example\r\n\r\n",
       "CONNECT xn--bcher-kva.example:443 HTTP/1.1\r\nHost: cdn.example\r\n\r\n",
       "GET / HTTP/1.1\r\nHost: assets_v2.blocked.example\r\n\r\n",
+      "GET / HTTP/1.1\r\nHost: %62locked.example\r\n\r\n",
+      "GET http://%62locked.example/path HTTP/1.1\r\nHost: cdn.example\r\n\r\n",
+      "CONNECT %62locked.example:443 HTTP/1.1\r\nHost: cdn.example\r\n\r\n",
     ]
     for request in requests {
       guard case .hostname(let host) = WebRequestHostParser.parse(Data(request.utf8)) else {

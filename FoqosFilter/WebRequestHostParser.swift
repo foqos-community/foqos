@@ -36,7 +36,7 @@ enum WebRequestHostParser {
         components.user == nil, components.password == nil, components.path.isEmpty,
         components.query == nil, components.fragment == nil,
         let port = components.port, (0...65535).contains(port),
-        let host = components.url?.host(percentEncoded: true), !host.isEmpty
+        let host = components.url?.host(percentEncoded: false), !host.isEmpty
       else { return .notClientHello }
       targetHost = host
     } else if target.hasPrefix("/") || (parts[0] == "OPTIONS" && target == "*") {
@@ -44,7 +44,7 @@ enum WebRequestHostParser {
     } else if target.lowercased().hasPrefix("http://") || target.lowercased().hasPrefix("https://")
     {
       guard let components = URLComponents(string: target), components.user == nil,
-        components.password == nil, let host = components.url?.host(percentEncoded: true),
+        components.password == nil, let host = components.url?.host(percentEncoded: false),
         !host.isEmpty
       else { return .notClientHello }
       targetHost = host
@@ -74,7 +74,7 @@ enum WebRequestHostParser {
     guard let authority, let components = URLComponents(string: "http://\(authority)"),
       components.user == nil, components.password == nil, components.path.isEmpty,
       components.query == nil, components.fragment == nil,
-      let host = components.url?.host(percentEncoded: true), !host.isEmpty
+      let host = components.url?.host(percentEncoded: false), !host.isEmpty
     else { return .notClientHello }
     return .hostname(host)
   }
