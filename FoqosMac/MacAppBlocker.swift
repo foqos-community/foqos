@@ -126,7 +126,7 @@ final class MacAppBlocker {
     pending.removeAll { $0.app.isTerminated }
     guard !pending.contains(where: { $0.app.isSameApplication(as: app) }) else { return }
     let id = UUID()
-    let requested = app.terminate()
+    _ = app.terminate()
     let sleep = self.sleep
     let task = Task { @MainActor [weak self, app] in
       do { try await sleep() } catch { return }
@@ -151,10 +151,6 @@ final class MacAppBlocker {
       }
     }
     pending.append(PendingQuit(id: id, app: app, task: task))
-    if !requested && app.isTerminated {
-      task.cancel()
-      pending.removeAll { $0.id == id }
-    }
   }
 
   private func eligible(_ app: any MacRunningApplication) -> Bool {

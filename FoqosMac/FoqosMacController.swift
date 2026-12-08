@@ -197,8 +197,7 @@ final class FoqosMacController: ObservableObject {
     appSettings.setState(
       isLocked: isLocked, profileID: syncedRecord?.profileId,
       isEnforcing: profileID != nil && !ids.isEmpty,
-      isPausedOrOnBreak: state == .paused || state == .breakActive,
-      sessionID: syncedRecord?.sessionId
+      isPausedOrOnBreak: state == .paused || state == .breakActive
     )
     appBlocker.update(
       profileID: profileID, sessionID: state == .active ? syncedRecord?.sessionId : nil,

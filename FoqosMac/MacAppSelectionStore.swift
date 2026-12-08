@@ -55,7 +55,6 @@ final class MacAppSettingsModel: ObservableObject {
 
   private let defaults: UserDefaults?
   private var isReadable = true
-  private var enforcementSessionID: String?
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
@@ -76,17 +75,13 @@ final class MacAppSettingsModel: ObservableObject {
 
   static func preview(
     profiles: [MacAppProfile], selections: [UUID: [MacAppSelection]],
-    lockedProfileID: UUID?, isEnforcing: Bool, errorMessage: String? = nil,
-    isPausedOrOnBreak: Bool = false, quitFailureMessage: String? = nil
+    lockedProfileID: UUID?, isEnforcing: Bool
   ) -> MacAppSettingsModel {
     let model = MacAppSettingsModel(preview: ())
     model.profiles = profiles
     model.selections = selections
     model.lockedProfileID = lockedProfileID
     model.isEnforcing = isEnforcing
-    model.isPausedOrOnBreak = isPausedOrOnBreak
-    model.errorMessage = errorMessage
-    model.quitFailureMessage = quitFailureMessage
     return model
   }
 
@@ -117,20 +112,16 @@ final class MacAppSettingsModel: ObservableObject {
   }
 
   func setState(
-    isLocked: Bool, profileID: UUID?, isEnforcing: Bool, isPausedOrOnBreak: Bool = false,
-    sessionID: String? = nil
+    isLocked: Bool, profileID: UUID?, isEnforcing: Bool, isPausedOrOnBreak: Bool = false
   ) {
     let newLockedProfileID = isLocked ? profileID : nil
-    if !isEnforcing || lockedProfileID != newLockedProfileID
-      || enforcementSessionID != sessionID
-    {
+    if !isEnforcing || lockedProfileID != newLockedProfileID {
       quitFailureMessage = nil
     }
     lockedProfileID = newLockedProfileID
     isLockUnidentified = isLocked && profileID == nil
     self.isEnforcing = isEnforcing
     self.isPausedOrOnBreak = isPausedOrOnBreak
-    enforcementSessionID = sessionID
   }
 
   static func isSystemService(_ url: URL) -> Bool {
