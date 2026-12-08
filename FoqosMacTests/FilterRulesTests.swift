@@ -35,7 +35,6 @@ final class FilterRulesTests: XCTestCase {
       ("www.co.uk", "other.co.uk"),
       ("www.foo.ck", "other.foo.ck"),
       ("www.xn--55qx5d.cn", "other.xn--55qx5d.cn"),
-      ("www.unknown.invalidtld", "other.unknown.invalidtld"),
     ] {
       let rules = FilterRules(isEnabled: true, domains: [domain])
       XCTAssertEqual(rules.domains, [domain], domain)
@@ -43,6 +42,16 @@ final class FilterRulesTests: XCTestCase {
       XCTAssertFalse(rules.shouldBlock(unrelated), domain)
       XCTAssertEqual(FilterRules.normalize(rules.domains), rules.domains, domain)
     }
+  }
+
+  func testWWWNormalizesUnlistedDomainsButKeepsSingleLabelSuffix() {
+    let rules = FilterRules(isEnabled: true, domains: ["www.intranet.corp"])
+    XCTAssertEqual(rules.domains, ["intranet.corp"])
+    XCTAssertTrue(rules.shouldBlock("intranet.corp"))
+    XCTAssertTrue(rules.shouldBlock("old.intranet.corp"))
+    XCTAssertFalse(rules.shouldBlock("other.corp"))
+    XCTAssertEqual(FilterRules.normalize(rules.domains), rules.domains)
+    XCTAssertEqual(FilterRules.normalize(["www.corp"]), ["www.corp"])
   }
 
   func testWWWCanBeRemovedAboveWildcardException() {

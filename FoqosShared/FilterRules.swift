@@ -46,7 +46,10 @@ struct FilterRules: Codable, Equatable {
     guard !authority.contains(":") else { return nil }
     if host.hasPrefix("*.") { host.removeFirst(2) }
     while host.hasSuffix(".") { host.removeLast() }
-    while host.hasPrefix("www."), PublicSuffixList.isUnrestricted(String(host.dropFirst(4))) {
+    // Unlisted private suffixes cannot be distinguished from registrable domains.
+    while host.hasPrefix("www."), host.dropFirst(4).contains("."),
+      PublicSuffixList.match(String(host.dropFirst(4)))?.isRestricted != true
+    {
       host.removeFirst(4)
     }
     var address = in_addr()
