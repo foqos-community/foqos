@@ -9,7 +9,12 @@ struct MacAppProfile: Codable, Equatable, Identifiable {
 struct MacAppSelection: Codable, Equatable, Identifiable {
   let bundleID: String
   let name: String
-  var id: String { bundleID }
+  var id: String { bundleID.lowercased() }
+
+  static func deduplicated(_ selections: [Self]) -> [Self] {
+    var seen = Set<String>()
+    return selections.filter { seen.insert($0.id).inserted }
+  }
 }
 
 @MainActor
@@ -63,7 +68,7 @@ final class MacAppSettingsModel: ObservableObject {
         return
       }
       profiles = decoded.profiles
-      selections = decoded.selections
+      selections = decoded.selections.mapValues(MacAppSelection.deduplicated)
     }
   }
 
@@ -169,7 +174,7 @@ final class MacAppSettingsModel: ObservableObject {
         (bundle.localizedInfoDictionary?["CFBundleDisplayName"] as? String)
         ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
         ?? resolved.deletingPathExtension().lastPathComponent
-      if !(selections[profileID] ?? []).contains(where: { $0.bundleID == id }) {
+      if !(selections[profileID] ?? []).contains(where: { $0.id == id.lowercased() }) {
         selections[profileID, default: []].append(MacAppSelection(bundleID: id, name: name))
       }
     }
@@ -190,7 +195,7 @@ final class MacAppSettingsModel: ObservableObject {
         ? "End the session on your iPhone to remove apps." : "Couldn't update Mac app settings."
       return
     }
-    selections[profileID]?.removeAll { $0.bundleID == bundleID }
+    selections[profileID]?.removeAll { $0.id == bundleID.lowercased() }
     save()
     onChange?()
   }

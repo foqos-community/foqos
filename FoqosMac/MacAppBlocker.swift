@@ -17,7 +17,7 @@ extension NSRunningApplication: MacRunningApplication {
   var applicationURL: URL? { bundleURL }
   func isUserFacingApplication(at url: URL) -> Bool {
     guard let bundle = MacAppSettingsModel.selectableBundle(at: url) else { return false }
-    return bundle.bundleIdentifier == bundleIdentifier
+    return bundle.bundleIdentifier?.lowercased() == bundleIdentifier?.lowercased()
   }
   func isSameApplication(as other: any MacRunningApplication) -> Bool {
     guard let other = other as? NSRunningApplication else { return false }
@@ -158,10 +158,10 @@ final class MacAppBlocker {
   }
 
   private func eligible(_ app: any MacRunningApplication) -> Bool {
-    guard isCurrent(), profileID != nil, let id = app.bundleIdentifier, bundleIDs.contains(id),
+    guard isCurrent(), profileID != nil, let id = app.bundleIdentifier,
+      bundleIDs.contains(where: { $0.lowercased() == id.lowercased() }),
       !MacAppSettingsModel.isProtected(id),
-      !(currentApplication.map { app.isSameApplication(as: $0) } ?? false),
-      !app.isTerminated
+      !(currentApplication.map { app.isSameApplication(as: $0) } ?? false), !app.isTerminated
     else { return false }
     guard let url = app.applicationURL?.resolvingSymlinksInPath().standardizedFileURL else {
       return false
