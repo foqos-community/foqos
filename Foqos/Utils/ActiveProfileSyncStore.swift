@@ -74,7 +74,8 @@ enum ActiveProfileSyncStore {
         domains: FilterRules.normalize(profile.domains ?? []),
         domainMode: profile.enableAllowModeDomains ? .allowOnly : .block,
         state: state,
-        updatedAt: now, endsAt: endsAt, pauseEndsAt: pauseEndsAt, breakEndsAt: breakEndsAt
+        updatedAt: now, endsAt: endsAt, pauseEndsAt: pauseEndsAt, breakEndsAt: breakEndsAt,
+        blockingStrategyId: profile.blockingStrategyId
       )
     } else {
       record = ActiveProfileSyncRecord(

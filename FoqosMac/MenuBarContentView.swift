@@ -30,28 +30,73 @@ struct MenuBarContentView: View {
   }
 
   private var statusHeader: some View {
-    HStack(alignment: .top, spacing: 10) {
-      Image(systemName: controller.isBlocking ? "hourglass.circle.fill" : "hourglass.circle")
-        .font(.title)
-        .foregroundStyle(controller.isBlocking ? .blue : .secondary)
+    TimelineView(.periodic(from: .now, by: 1)) { context in
+      let session = MacSessionStatus(record: controller.syncedRecord, at: context.date)
+      HStack(alignment: .top, spacing: 10) {
+        Image(systemName: controller.isBlocking ? "hourglass.circle.fill" : "hourglass.circle")
+          .font(.title)
+          .foregroundStyle(controller.isBlocking ? .blue : .secondary)
 
-      VStack(alignment: .leading, spacing: 3) {
-        Text(statusTitle)
-          .font(.headline)
-
-        Text(statusDetail)
-          .font(.caption)
-          .foregroundStyle(.secondary)
-
-        if !controller.isICloudAvailable {
-          Text("Sign in to iCloud to receive iPhone updates.")
-            .font(.caption)
-            .foregroundStyle(.orange)
+        VStack(alignment: .leading, spacing: 3) {
+          if let session {
+            HStack {
+              Text(controller.syncedRecord?.profileName ?? "Foqos").font(.headline)
+              Spacer()
+              if session.isLocked {
+                Label("Locked", systemImage: "lock.fill")
+                  .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+              }
+            }
+            if let target = session.countdownTarget {
+              Text(MacSessionStatus.countdownText(until: target, now: context.date))
+                .font(.system(size: 28, weight: .light, design: .rounded).monospacedDigit())
+                .foregroundStyle(session.state == .active ? Color.primary : Color.secondary)
+            }
+            if let resume = session.resumesAt {
+              Text(
+                "\(resumeDescription(for: session)) at \(resume.formatted(date: .omitted, time: .shortened))"
+              )
+              .font(.caption).foregroundStyle(.secondary)
+            } else if session.isWaiting {
+              Text("Waiting for your iPhone to end the session")
+                .font(.caption).foregroundStyle(.secondary)
+            } else if session.state == .active, let target = session.countdownTarget {
+              Text("Until \(target.formatted(date: .omitted, time: .shortened))")
+                .font(.caption).foregroundStyle(.secondary)
+            } else if session.state == .paused || session.state == .breakActive {
+              Text(session.state == .paused ? "Foqos is paused" : "Foqos break is active")
+                .font(.caption).foregroundStyle(.secondary)
+            }
+            Text(session.hint).font(.caption).foregroundStyle(.secondary)
+            if controller.syncedRecord?.domainMode == .allowOnly {
+              Text("Allow mode isn't supported on Mac")
+                .font(.caption).foregroundStyle(.orange)
+            } else if FilterRules.normalize(controller.syncedRecord?.domains ?? []).isEmpty {
+              Text("Profile has no explicit website rules")
+                .font(.caption).foregroundStyle(.orange)
+            }
+          } else {
+            Text(statusTitle).font(.headline)
+            Text(statusDetail).font(.caption).foregroundStyle(.secondary)
+          }
+          if !controller.isICloudAvailable {
+            Text("Sign in to iCloud to receive iPhone updates.")
+              .font(.caption).foregroundStyle(.orange)
+          }
         }
+        Spacer(minLength: 0)
       }
-
-      Spacer()
     }
+  }
+
+  private func resumeDescription(for session: MacSessionStatus) -> String {
+    if controller.syncedRecord?.domainMode == .block,
+      !FilterRules.normalize(controller.syncedRecord?.domains ?? []).isEmpty,
+      filterManager.status == .enabled
+    {
+      return "Blocking resumes"
+    }
+    return session.state == .breakActive ? "Break ends" : "Pause ends"
   }
 
   private var blockedDomainsSection: some View {
