@@ -368,6 +368,6 @@ struct MenuActionItem: View {
     .environmentObject(FoqosUpdaterController())
     .environmentObject(
       MacAppSettingsModel.preview(
-        profiles: [], selections: [:], isEditingLocked: false, isEnforcing: false)
+        profiles: [], selections: [:], lockedProfileID: nil, isEnforcing: false)
     )
 }

@@ -104,10 +104,10 @@ struct MacAppSelectionView: View {
             Image(systemName: "minus.circle")
           }
           .buttonStyle(.borderless)
-          .foregroundStyle(model.isEditingLocked ? .tertiary : .secondary)
-          .disabled(model.isEditingLocked)
+          .foregroundStyle(model.isEditingLocked(for: profileID) ? .tertiary : .secondary)
+          .disabled(model.isEditingLocked(for: profileID))
           .help(
-            model.isEditingLocked
+            model.isEditingLocked(for: profileID)
               ? "Remove apps after the session ends on your iPhone"
               : "Stop blocking \(app.name)"
           )
@@ -203,7 +203,7 @@ struct MacAppSelectionView: View {
             MacAppSelection(bundleID: "com.example.games", name: "Games"),
           ]
         ],
-        isEditingLocked: true,
+        lockedProfileID: work.id,
         isEnforcing: true
       )
     )
@@ -215,7 +215,7 @@ struct MacAppSelectionView: View {
   MacAppSelectionView()
     .environmentObject(
       MacAppSettingsModel.preview(
-        profiles: [], selections: [:], isEditingLocked: false, isEnforcing: false)
+        profiles: [], selections: [:], lockedProfileID: nil, isEnforcing: false)
     )
     .padding(16)
     .frame(width: 360)
