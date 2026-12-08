@@ -7,14 +7,13 @@ protocol MacRunningApplication: AnyObject {
   var bundleIdentifier: String? { get }
   var processIdentifier: pid_t { get }
   var isTerminated: Bool { get }
-  var isRegular: Bool { get }
+  var activationPolicy: NSApplication.ActivationPolicy { get }
   var applicationURL: URL? { get }
   func terminate() -> Bool
   func forceTerminate() -> Bool
 }
 
 extension NSRunningApplication: MacRunningApplication {
-  var isRegular: Bool { activationPolicy == .regular }
   var applicationURL: URL? { bundleURL }
 }
 
@@ -109,7 +108,7 @@ final class MacAppBlocker {
   private func eligible(_ app: any MacRunningApplication) -> Bool {
     guard isCurrent(), profileID != nil, let id = app.bundleIdentifier, bundleIDs.contains(id),
       !MacAppSettingsModel.isProtected(id), app.processIdentifier != processID,
-      app.isRegular, !app.isTerminated
+      app.activationPolicy == .regular || app.activationPolicy == .accessory, !app.isTerminated
     else { return false }
     guard let url = app.applicationURL?.resolvingSymlinksInPath().standardizedFileURL else {
       return false

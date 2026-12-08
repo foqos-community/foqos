@@ -7,7 +7,7 @@ final class MacAppBlockingTests: XCTestCase {
     var bundleIdentifier: String? = "example.slack"
     var processIdentifier: pid_t = 42
     var isTerminated = false
-    var isRegular = true
+    var activationPolicy: NSApplication.ActivationPolicy = .regular
     var applicationURL: URL? = URL(fileURLWithPath: "/Applications/Slack.app")
     var terminateCount = 0
     var forceCount = 0
@@ -146,7 +146,7 @@ final class MacAppBlockingTests: XCTestCase {
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["com.apple.finder"])
     XCTAssertEqual(app.terminateCount, 0)
     app.bundleIdentifier = "example.slack"
-    app.isRegular = false
+    app.activationPolicy = .prohibited
     blocker.update(profileID: UUID(), sessionID: "one", bundleIDs: ["example.slack"])
     XCTAssertEqual(app.terminateCount, 0)
   }
@@ -193,7 +193,7 @@ final class MacAppBlockingTests: XCTestCase {
       try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
       let plist: [String: Any] = [
         "CFBundleIdentifier": identifier, "CFBundleName": name,
-        "CFBundlePackageType": "APPL", "LSUIElement": background ? "1" : "0",
+        "CFBundlePackageType": "APPL", "LSBackgroundOnly": background ? "1" : "0",
       ]
       let data = try PropertyListSerialization.data(
         fromPropertyList: plist, format: .xml, options: 0)
@@ -203,6 +203,75 @@ final class MacAppBlockingTests: XCTestCase {
       model.clearError()
     }
     XCTAssertTrue((model.selections[id] ?? []).isEmpty)
+  }
+
+  func testMenuBarAppCanBeSelectedAndEnforcedAfterPause() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let appURL = root.appendingPathComponent("Menu.app")
+    let contents = appURL.appendingPathComponent("Contents")
+    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let info: [String: Any] = [
+      "CFBundleIdentifier": "example.menu", "CFBundleName": "Menu",
+      "CFBundlePackageType": "APPL", "LSUIElement": "1",
+    ]
+    let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+    try plist.write(to: contents.appendingPathComponent("Info.plist"))
+    let suite = "foqos-test-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let id = UUID()
+    let model = MacAppSettingsModel(defaults: defaults)
+    model.observe(profileID: id, name: "Work")
+    model.addApplications(at: [appURL], to: id)
+    XCTAssertNil(model.errorMessage)
+    let restored = MacAppSettingsModel(defaults: defaults)
+    XCTAssertEqual(restored.selections[id]?.map(\.bundleID), ["example.menu"])
+
+    let app = FakeApp()
+    app.bundleIdentifier = "example.menu"
+    app.activationPolicy = .accessory
+    app.applicationURL = appURL
+    let blocker = MacAppBlocker(runningApplications: { [app] }, processID: 99)
+    blocker.update(profileID: id, sessionID: "one", bundleIDs: ["example.menu"])
+    XCTAssertEqual(app.terminateCount, 1)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+    blocker.consider(app)
+    XCTAssertEqual(app.terminateCount, 1)
+    blocker.update(profileID: id, sessionID: "one", bundleIDs: ["example.menu"])
+    XCTAssertEqual(app.terminateCount, 2)
+    blocker.update(profileID: nil, sessionID: nil, bundleIDs: [])
+  }
+
+  func testFutureSettingsVersionIsRefusedAndPreserved() throws {
+    let suite = "foqos-test-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let data = Data(#"{"version":2,"profiles":[],"selections":[],"future":"keep"}"#.utf8)
+    defaults.set(data, forKey: MacAppSettingsModel.storageKey)
+    let model = MacAppSettingsModel(defaults: defaults)
+    XCTAssertNotNil(model.errorMessage)
+    model.observe(profileID: UUID(), name: "Work")
+    model.addApplications(at: [], to: UUID())
+    model.removeApplication(bundleID: "example.menu", from: UUID())
+    XCTAssertEqual(defaults.data(forKey: MacAppSettingsModel.storageKey), data)
+  }
+
+  func testVersionlessSettingsLoadAndAreSavedAsVersionOne() throws {
+    let suite = "foqos-test-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let id = UUID()
+    let data = try JSONSerialization.data(withJSONObject: [
+      "profiles": [["id": id.uuidString, "name": "Work"]], "selections": [],
+    ])
+    defaults.set(data, forKey: MacAppSettingsModel.storageKey)
+    let model = MacAppSettingsModel(defaults: defaults)
+    XCTAssertEqual(model.profiles, [MacAppProfile(id: id, name: "Work")])
+    model.observe(profileID: id, name: "Updated")
+    let saved = try XCTUnwrap(defaults.data(forKey: MacAppSettingsModel.storageKey))
+    let object = try XCTUnwrap(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+    XCTAssertEqual(object["version"] as? Int, 1)
   }
 
   func testCorruptSettingsAreNotOverwritten() {

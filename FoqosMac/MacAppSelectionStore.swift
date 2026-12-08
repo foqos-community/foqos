@@ -15,8 +15,26 @@ struct MacAppSelection: Codable, Equatable, Identifiable {
 @MainActor
 final class MacAppSettingsModel: ObservableObject {
   private struct DataModel: Codable {
+    static let currentVersion = 1
+    var version: Int = currentVersion
     var profiles: [MacAppProfile] = []
     var selections: [UUID: [MacAppSelection]] = [:]
+
+    init(profiles: [MacAppProfile], selections: [UUID: [MacAppSelection]]) {
+      self.profiles = profiles
+      self.selections = selections
+    }
+
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      version = container.contains(.version) ? try container.decode(Int.self, forKey: .version) : 1
+      guard version == Self.currentVersion else {
+        throw DecodingError.dataCorruptedError(
+          forKey: .version, in: container, debugDescription: "Unsupported app settings version")
+      }
+      profiles = try container.decode([MacAppProfile].self, forKey: .profiles)
+      selections = try container.decode([UUID: [MacAppSelection]].self, forKey: .selections)
+    }
   }
 
   static let storageKey = "macAppSelections.v1"
@@ -92,7 +110,7 @@ final class MacAppSettingsModel: ObservableObject {
   }
 
   static func isSystemService(_ url: URL) -> Bool {
-    let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+    let path = url.standardizedFileURL.path
     return path == "/System/Library" || path.hasPrefix("/System/Library/")
   }
 
@@ -114,7 +132,6 @@ final class MacAppSettingsModel: ObservableObject {
         resolved.pathExtension.lowercased() == "app", let bundle = Bundle(url: resolved),
         bundle.object(forInfoDictionaryKey: "CFBundlePackageType") as? String == "APPL",
         let id = bundle.bundleIdentifier, !id.isEmpty,
-        !Self.flag("LSUIElement", in: bundle),
         !Self.flag("LSBackgroundOnly", in: bundle),
         !Self.isProtected(id)
       else {
