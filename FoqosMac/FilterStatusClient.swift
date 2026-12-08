@@ -3,7 +3,6 @@ import Foundation
 final class FilterStatusClient {
   private let connection: NSXPCConnection
   private let lock = NSLock()
-  private var completed = false
   private var completion: ((String?) -> Void)?
 
   convenience init?(completion: @escaping (String?) -> Void) {
@@ -42,15 +41,13 @@ final class FilterStatusClient {
 
   private func finish(_ digest: String?) {
     lock.lock()
-    guard !completed else {
+    guard let callback = completion else {
       lock.unlock()
       return
     }
-    completed = true
-    let callback = completion
     completion = nil
     lock.unlock()
     connection.invalidate()
-    DispatchQueue.main.async { callback?(digest) }
+    DispatchQueue.main.async { callback(digest) }
   }
 }

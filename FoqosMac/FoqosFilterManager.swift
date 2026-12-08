@@ -36,7 +36,6 @@ final class FoqosFilterManager: NSObject, ObservableObject {
       guard status != oldValue else { return }
       statusRefreshID = UUID()
       invalidateAppliedRules()
-      if status == .enabled { probeAppliedRules() }
       let fields = [
         "previousStatus": oldValue.diagnosticName, "status": status.diagnosticName,
         "bundledExtensionActive": String(isBundledExtensionActive),
@@ -206,7 +205,7 @@ final class FoqosFilterManager: NSObject, ObservableObject {
       let client = FilterStatusClient(completion: { [weak self] digest in
         guard let self, self.probeGeneration.accepts(generation) else { return }
         self.statusClient = nil
-        self.areRulesApplied = digest != nil && digest == expected
+        self.areRulesApplied = digest == expected
         if self.lastReportedConfirmation != self.areRulesApplied {
           self.lastReportedConfirmation = self.areRulesApplied
           self.diagnostics.record(
