@@ -9,7 +9,7 @@ enum WebFlowDecision: Equatable {
   static func evaluate(
     hostname: String?, port: String, socketProtocol: Int32, rules: FilterRules
   ) -> Self {
-    if let hostname, rules.shouldBlock(hostname) {
+    if let hostname, shouldBlock(hostname, rules: rules) {
       return .drop
     }
 
@@ -19,11 +19,15 @@ enum WebFlowDecision: Equatable {
     case IPPROTO_TCP:
       // Socket metadata can name a CDN while the TLS handshake names the requested site.
       return .inspectTLS
-    case IPPROTO_UDP where hostname == nil:
+    case IPPROTO_UDP where hostname == nil && rules.isEnabled:
       return .drop
     default:
       return .allow
     }
+  }
+
+  static func shouldBlock(_ hostname: String, rules: FilterRules) -> Bool {
+    rules.isEnabled && rules.shouldBlock(hostname)
   }
 }
 

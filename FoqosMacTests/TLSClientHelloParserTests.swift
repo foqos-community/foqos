@@ -70,6 +70,29 @@ final class TLSClientHelloParserTests: XCTestCase {
     }
   }
 
+  func testGivenDisabledRules_WhenTLSCallbacksLearnSNI_ThenActivationClosesOnlyBlockedFlow() throws
+  {
+    let paused = FilterRules(isEnabled: false, domains: ["blocked.example"])
+    let enabled = FilterRules(isEnabled: true, domains: ["blocked.example"])
+    var flows = TrackedWebFlows<String>()
+    for (serverName, flow) in [("www.blocked.example", "blocked"), ("allowed.example", "allowed")] {
+      let id = UUID()
+      let decision = WebFlowDecision.evaluate(
+        hostname: "cdn.example", port: "443", socketProtocol: IPPROTO_TCP, rules: paused)
+      XCTAssertEqual(decision, .inspectTLS)
+      flows.track(flow, name: "cdn.example", for: id)
+      let hello = try captureClientHello(serverName: serverName, version: .TLSv13)
+      guard case .hostname(let hostname) = TLSClientHelloParser.parse(hello) else {
+        XCTFail("Missing TLS server name for \(serverName)")
+        continue
+      }
+      flows.learn(hostname, for: id)
+      XCTAssertFalse(WebFlowDecision.shouldBlock(hostname, rules: paused))
+    }
+    XCTAssertEqual(flows.removeFlowsToClose(from: paused, to: enabled), ["blocked"])
+    XCTAssertEqual(flows.count, 1)
+  }
+
   func testRequestsMoreBytesForFragmentedClientHello() throws {
     let clientHello = try captureClientHello(
       serverName: "fragmented.example.com",

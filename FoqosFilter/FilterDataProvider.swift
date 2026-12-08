@@ -80,11 +80,6 @@ final class FilterDataProvider: NEFilterDataProvider {
     readBytesStartOffset offset: Int,
     readBytes: Data
   ) -> NEFilterDataVerdict {
-    let rules = currentRules
-    guard rules.isEnabled else {
-      return .allow()
-    }
-
     guard let data = append(readBytes, at: offset, for: flow) else {
       return .allow()
     }
@@ -139,14 +134,6 @@ final class FilterDataProvider: NEFilterDataProvider {
     return activeWebFlows.removeFlowsToClose(from: previous, to: effective)
   }
 
-  private var currentRules: FilterRules {
-    stateLock.lock()
-    defer {
-      stateLock.unlock()
-    }
-    return rules
-  }
-
   private var configuredRules: FilterRules {
     guard
       let data = filterConfiguration.vendorConfiguration?[
@@ -165,10 +152,6 @@ final class FilterDataProvider: NEFilterDataProvider {
     hostname: String?,
     rules: FilterRules
   ) -> NEFilterNewFlowVerdict {
-    guard rules.isEnabled else {
-      return .allow()
-    }
-
     guard
       let socketFlow = flow as? NEFilterSocketFlow,
       let endpoint = socketFlow.remoteEndpoint as? NWHostEndpoint
@@ -176,7 +159,7 @@ final class FilterDataProvider: NEFilterDataProvider {
       guard let hostname = flow.url?.host else {
         return .allow()
       }
-      return rules.shouldBlock(hostname) ? loggedDrop(hostname) : .allow()
+      return WebFlowDecision.shouldBlock(hostname, rules: rules) ? loggedDrop(hostname) : .allow()
     }
 
     guard endpoint.port == "80" || endpoint.port == "443" else {
@@ -205,7 +188,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     for hostname: String,
     rules: FilterRules
   ) -> NEFilterDataVerdict {
-    guard rules.isEnabled && rules.shouldBlock(hostname) else {
+    guard WebFlowDecision.shouldBlock(hostname, rules: rules) else {
       return .allow()
     }
 
