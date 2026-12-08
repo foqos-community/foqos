@@ -148,9 +148,11 @@ enum ActiveProfileSyncStore {
       let threshold =
         unchanged
         ? previousEntry!.eligibleAfter
-        : ScheduleDateMath.eligibleStartThreshold(
-          updatedAt: schedule.updatedAt, profileCreatedAt: profile.createdAt,
-          registeredAt: schedule.registeredAt)
+        : max(
+          profile.createdAt,
+          ScheduleDateMath.eligibleStartThreshold(
+            updatedAt: schedule.updatedAt, profileCreatedAt: .distantPast,
+            registeredAt: schedule.registeredAt))
       return ScheduleSyncRecord.Entry(
         profileId: profile.id, profileName: profile.name,
         domains: FilterRules.normalize(profile.domains ?? []),

@@ -201,6 +201,40 @@ final class ScheduledSessionDeadlineTests: XCTestCase {
     XCTAssertNotEqual(zoneChange.entries.first?.eligibleAfter, renamed.entries.first?.eligibleAfter)
   }
 
+  func testClonedScheduleUsesScheduleCooldownAndCreationRegistrationBounds() {
+    let start = date(hour: 9)
+    let profile = BlockedProfiles(
+      name: "Clone", blockingStrategyId: ManualBlockingStrategy.id, enableMacSync: true)
+    profile.createdAt = start.addingTimeInterval(-300)
+    profile.schedule = BlockedProfileSchedule(
+      days: [.saturday], startHour: 9, startMinute: 0, endHour: 17, endMinute: 0,
+      updatedAt: start.addingTimeInterval(-7200))
+    var snapshot = BlockedProfiles.getSnapshot(for: profile)
+    func current() -> ScheduleSyncRecord.Occurrence? {
+      ActiveProfileSyncStore.scheduleRecord(
+        profiles: [snapshot], timeZone: .current, at: start.addingTimeInterval(60)
+      ).current(at: start.addingTimeInterval(60), after: nil)
+    }
+    XCTAssertNotNil(current())
+    snapshot.createdAt = start
+    XCTAssertNotNil(current())
+    snapshot.createdAt = start.addingTimeInterval(1)
+    XCTAssertNil(current())
+    snapshot.createdAt = start.addingTimeInterval(-300)
+    snapshot.schedule?.registeredAt = start
+    XCTAssertNotNil(current())
+    snapshot.schedule?.registeredAt = start.addingTimeInterval(1)
+    XCTAssertNil(current())
+    snapshot.schedule?.registeredAt = nil
+    snapshot.schedule?.updatedAt = start.addingTimeInterval(-900)
+    XCTAssertNil(current())
+    snapshot.schedule?.updatedAt = start.addingTimeInterval(-901)
+    XCTAssertNotNil(current())
+    XCTAssertNil(
+      snapshot.schedule?.startForWarning(
+        at: start.addingTimeInterval(-900), profileCreatedAt: snapshot.createdAt))
+  }
+
   func testConsumedOrderPreventsOlderOccurrenceReturningAfterPhoneEdits() throws {
     let start = date(hour: 9)
     let early = BlockedProfiles(

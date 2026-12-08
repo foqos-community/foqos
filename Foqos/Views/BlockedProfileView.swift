@@ -359,6 +359,7 @@ struct BlockedProfileView: View {
                 let clonedProfile = try BlockedProfiles.cloneProfile(
                   source, in: modelContext, newName: trimmed, authorization: editAuthorization)
                 BlockedProfiles.updateSnapshot(for: clonedProfile)
+                ActiveProfileSyncStore.publishSchedules()
                 DeviceActivityCenterUtil.scheduleTimerActivity(for: clonedProfile)
               }
             } catch {
