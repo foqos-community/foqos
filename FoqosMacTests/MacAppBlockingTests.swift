@@ -125,6 +125,9 @@ final class MacAppBlockingTests: XCTestCase {
     app.applicationURL = URL(fileURLWithPath: "/System/Applications/Other.app")
     blocker.consider(app)
     XCTAssertEqual(app.terminateCount, 0)
+    app.applicationURL = nil
+    blocker.consider(app)
+    XCTAssertEqual(app.terminateCount, 0)
   }
 
   func testProtectedAndNonRegularAppsAreNeverTerminated() {

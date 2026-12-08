@@ -111,11 +111,9 @@ final class MacAppBlocker {
       !MacAppSettingsModel.isProtected(id), app.processIdentifier != processID,
       app.isRegular, !app.isTerminated
     else { return false }
-    if let url = app.applicationURL?.resolvingSymlinksInPath().standardizedFileURL,
-      url.path == "/System" || url.path.hasPrefix("/System/")
-    {
+    guard let url = app.applicationURL?.resolvingSymlinksInPath().standardizedFileURL else {
       return false
     }
-    return true
+    return url.path != "/System" && !url.path.hasPrefix("/System/")
   }
 }
