@@ -18,6 +18,10 @@ struct MenuBarContentView: View {
 
       Divider()
 
+      MacAppSelectionView(defaultProfileID: controller.syncedRecord?.profileId)
+
+      Divider()
+
       footer
 
       actions
@@ -350,4 +354,8 @@ struct MenuActionItem: View {
     .environmentObject(loginItemController)
     .environmentObject(onboardingController)
     .environmentObject(FoqosUpdaterController())
+    .environmentObject(
+      MacAppSettingsModel.preview(
+        profiles: [], selections: [:], isEditingLocked: false, isEnforcing: false)
+    )
 }
