@@ -96,6 +96,12 @@ final class FilterDataProvider: NEFilterDataProvider {
       }
       return .init(passBytes: 0, peekBytes: byteCount)
 
+    case .exceedsMaximum:
+      logInspectionStopped(
+        reason: "buffer_limit", offset: offset, held: data.count, received: readBytes.count)
+      removeBuffer(for: flow)
+      return .allow()
+
     case .notClientHello:
       logInspectionStopped(
         reason: "rejected_by_parser", offset: offset, held: data.count, received: readBytes.count)

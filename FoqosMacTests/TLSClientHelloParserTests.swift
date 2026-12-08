@@ -135,6 +135,21 @@ final class TLSClientHelloParserTests: XCTestCase {
     }
   }
 
+  func testReportsRequiredBytesBeyondMaximum() {
+    let atLimit = Data([22, 3, 3, 0xff, 0xfa])
+    guard case .needMoreData(let needed) = TLSClientHelloParser.parse(atLimit) else {
+      XCTFail("Expected a request at the inspection limit")
+      return
+    }
+    XCTAssertEqual(needed, TLSClientHelloParser.maximumByteCount)
+
+    let beyondLimit = Data([22, 3, 3, 0xff, 0xfb])
+    guard case .exceedsMaximum = TLSClientHelloParser.parse(beyondLimit) else {
+      XCTFail("Expected a size limit result")
+      return
+    }
+  }
+
   func testRejectsPlainTCPData() {
     let request = Data("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n".utf8)
 
@@ -183,7 +198,7 @@ final class TLSClientHelloParserTests: XCTestCase {
         }
 
         switch TLSClientHelloParser.parse(receivedData) {
-        case .hostname, .notClientHello:
+        case .hostname, .notClientHello, .exceedsMaximum:
           finish(data: receivedData)
         case .needMoreData:
           if let error {
