@@ -6,20 +6,26 @@ final class FilterStatusClient {
   private var completed = false
   private var completion: ((String?) -> Void)?
 
-  init?(completion: @escaping (String?) -> Void) {
+  convenience init?(completion: @escaping (String?) -> Void) {
     let url = Bundle.main.bundleURL.appendingPathComponent(
-      "Contents/Library/SystemExtensions/\(FoqosFilterManager.extensionIdentifier).systemextension")
+      "Contents/Library/SystemExtensions/\(FilterStatusIdentity.extensionIdentifier).systemextension"
+    )
     guard let bundle = Bundle(url: url),
       let team = bundle.object(forInfoDictionaryKey: "FoqosTeamIdentifier") as? String,
       let network = bundle.object(forInfoDictionaryKey: "NetworkExtension") as? [String: Any],
       let service = network["NEMachServiceName"] as? String, !service.isEmpty,
       let requirement = FilterStatusIdentity.requirement(
-        identifier: FoqosFilterManager.extensionIdentifier, team: team)
+        identifier: FilterStatusIdentity.extensionIdentifier, team: team)
     else { return nil }
-    connection = NSXPCConnection(machServiceName: service, options: [])
+    let connection = NSXPCConnection(machServiceName: service, options: [])
+    connection.setCodeSigningRequirement(requirement)
+    self.init(connection: connection, completion: completion)
+  }
+
+  init(connection: NSXPCConnection, completion: @escaping (String?) -> Void) {
+    self.connection = connection
     self.completion = completion
     connection.remoteObjectInterface = NSXPCInterface(with: FilterStatusProtocol.self)
-    connection.setCodeSigningRequirement(requirement)
   }
 
   func start() {

@@ -6,6 +6,7 @@ import Foundation
 }
 
 enum FilterStatusIdentity {
+  static let extensionIdentifier = "dev.ambitionsoftware.foqos.mac.filter"
   static func requirement(identifier: String, team: String) -> String? {
     let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".-"))
     guard !identifier.isEmpty, !team.isEmpty,

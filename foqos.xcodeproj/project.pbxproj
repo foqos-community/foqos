@@ -46,6 +46,7 @@
 		F0F800022FD0000800000001 /* FilterStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F800012FD0000800000001 /* FilterStatus.swift */; };
 		F0F800032FD0000800000001 /* FilterStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F800012FD0000800000001 /* FilterStatus.swift */; };
 		F0F800042FD0000800000001 /* FilterStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F800012FD0000800000001 /* FilterStatus.swift */; };
+		F0F800062FD0000800000001 /* FilterStatusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F800052FD0000800000001 /* FilterStatusClient.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -160,6 +161,7 @@
 		F0F100022FD0000100000001 /* FoqosMac/MacDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/MacDiagnostics.swift; sourceTree = SOURCE_ROOT; };
 		F0F100042FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/ProfileSyncDiagnostics.swift; sourceTree = SOURCE_ROOT; };
 		F0F800012FD0000800000001 /* FilterStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterStatus.swift; sourceTree = "<group>"; };
+		F0F800052FD0000800000001 /* FilterStatusClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/FilterStatusClient.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -519,6 +521,7 @@
 				F0C100022FA0000100000001 /* TLSClientHelloParser.swift */,
 				F0C663022FA0000100000001 /* WebFlowDecision.swift */,
 				F0F100022FD0000100000001 /* FoqosMac/MacDiagnostics.swift */,
+				F0F800052FD0000800000001 /* FilterStatusClient.swift */,
 				F0F100042FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift */,
 			);
 			name = "Recovered References";
@@ -1023,6 +1026,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0F800062FD0000800000001 /* FilterStatusClient.swift in Sources */,
 				F0F800042FD0000800000001 /* FilterStatus.swift in Sources */,
 				F0F100012FD0000100000001 /* FoqosMac/MacDiagnostics.swift in Sources */,
 				F0F100032FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift in Sources */,
