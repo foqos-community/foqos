@@ -97,7 +97,6 @@ struct MacOnboardingView: View {
     .preferredColorScheme(.light)
     .onAppear {
       filterManager.refreshStatus()
-      loginItemController.refresh()
     }
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
