@@ -185,9 +185,10 @@ final class FoqosLoginItemControllerTests: XCTestCase {
   private func makeController(_ fake: FakeService, diagnostics: MacDiagnostics? = nil)
     -> FoqosLoginItemController
   {
-    FoqosLoginItemController(
-      service: fake.service, diagnostics: diagnostics ?? MacDiagnostics(directory: directory),
-      defaults: defaults)
+    let diagnostics = diagnostics ?? MacDiagnostics(directory: directory)
+    addTeardownBlock { diagnostics.flush() }
+    return FoqosLoginItemController(
+      service: fake.service, diagnostics: diagnostics, defaults: defaults)
   }
 
   private func exportedState(_ diagnostics: MacDiagnostics) async throws
