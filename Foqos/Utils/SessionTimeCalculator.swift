@@ -22,7 +22,7 @@ enum SessionTimeCalculator {
     }
 
     if isTimerSession(session), let timerDuration = timerDurationInSeconds(for: session) {
-      return session.startTime.addingTimeInterval(timerDuration)
+      return SessionDeadlineCalculator.timerEnd(start: session.startTime, duration: timerDuration)
     }
 
     return nil

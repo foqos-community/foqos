@@ -9,6 +9,10 @@ enum SessionDeadlineCalculator {
     timerStrategyIDs.contains(tag) || timerStrategyIDs.contains(strategyID ?? "")
   }
 
+  static func timerEnd(start: Date, duration: TimeInterval) -> Date {
+    start.addingTimeInterval(duration)
+  }
+
   static func pauseEnd(start: Date, minutes: Int) -> Date {
     start.addingTimeInterval(TimeInterval(minutes * 60))
   }

@@ -44,8 +44,10 @@ enum ActiveProfileSyncStore {
         tag: session.tag, strategyID: profile.blockingStrategyId),
         let data = profile.strategyData
       {
-        endsAt = session.startTime.addingTimeInterval(
-          TimeInterval(StrategyTimerData.toStrategyTimerData(from: data).durationInMinutes * 60))
+        endsAt = SessionDeadlineCalculator.timerEnd(
+          start: session.startTime,
+          duration: TimeInterval(
+            StrategyTimerData.toStrategyTimerData(from: data).durationInMinutes * 60))
       } else {
         endsAt = nil
       }
