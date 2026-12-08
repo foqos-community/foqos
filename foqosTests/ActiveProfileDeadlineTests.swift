@@ -20,6 +20,7 @@ final class ActiveProfileDeadlineTests: XCTestCase {
     let profileSnapshot = BlockedProfiles.getSnapshot(for: profile)
     var record = ActiveProfileSyncStore.record(
       session: snapshot, profile: profileSnapshot, at: start)
+    XCTAssertEqual(record.blockingStrategyId, QRTimerBlockingStrategy.id)
     XCTAssertEqual(record.endsAt, SessionTimeCalculator.expectedSessionEndTime(for: session))
     XCTAssertEqual(record.breakEndsAt, SessionTimeCalculator.breakOrPauseEndTime(for: session))
 
@@ -31,6 +32,7 @@ final class ActiveProfileDeadlineTests: XCTestCase {
     snapshot.endTime = start
     record = ActiveProfileSyncStore.record(session: snapshot, profile: profileSnapshot, at: start)
     XCTAssertEqual(record.state, .inactive)
+    XCTAssertNil(record.blockingStrategyId)
     XCTAssertNil(record.endsAt)
     XCTAssertNil(record.pauseEndsAt)
   }
