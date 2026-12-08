@@ -52,7 +52,6 @@ private struct AppleEventTransport: BrowserTransport {
     guard let process = NSRunningApplication(processIdentifier: pid),
       process.bundleIdentifier == browser.id, process.launchDate == launchDate
     else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(procNotFound)) }
-
   }
 
   func setAddress(_ address: String, browser: SupportedBrowser, tab: NSAppleEventDescriptor) throws
@@ -234,13 +233,15 @@ final class BrowserTabBlocker: ObservableObject {
 
   private func scan() {
     guard policy.isEnabled else { return }
-    for browser in installed where !scanning.contains(browser.id) && !checking.contains(browser.id)
-    {
+    for browser in SupportedBrowser.all
+    where !scanning.contains(browser.id) && !checking.contains(browser.id) {
       guard
         let app = NSRunningApplication.runningApplications(withBundleIdentifier: browser.id).first,
         let queue = workers[browser.id]
       else {
-        access[browser.id] = .notRunning
+        if let current = access[browser.id], current != .notRunning {
+          access[browser.id] = .notRunning
+        }
         continue
       }
       guard let page = Bundle.main.url(forResource: "Blocked", withExtension: "html") else {

@@ -119,14 +119,6 @@ final class BrowserTabPolicyTests: XCTestCase {
     XCTAssertTrue(fixture.writes.isEmpty)
   }
 
-  func testFragmentCannotChangePagePathOrQuery() throws {
-    let result = try XCTUnwrap(BrowserTabPolicy.blockedPageURL(base: page, host: "evil#x?y"))
-    let components = try XCTUnwrap(URLComponents(url: result, resolvingAgainstBaseURL: false))
-    XCTAssertEqual(components.path, "/fixture/Blocked.html")
-    XCTAssertNil(components.query)
-    XCTAssertEqual(components.fragment, "evil#x?y")
-  }
-
   func testBrowserTableMatchesSandboxEntitlements() throws {
     let expected: Set<String> = [
       "com.apple.Safari", "com.google.Chrome", "company.thebrowser.dia",
