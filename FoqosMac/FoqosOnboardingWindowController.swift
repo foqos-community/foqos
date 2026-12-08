@@ -92,8 +92,8 @@ final class FoqosOnboardingWindowController: NSObject, ObservableObject, NSWindo
 
   private func completeOnboarding() {
     // Only the first completion turns on Open at Login, so reopening setup keeps an opt-out.
-    if !isCompleted && !loginItemController.isRequested {
-      loginItemController.setEnabled(true)
+    if !isCompleted {
+      loginItemController.completeFirstSetup()
     }
     MacDiagnostics.shared.record(
       "onboarding.completed", "User completed onboarding with the filter enabled.")

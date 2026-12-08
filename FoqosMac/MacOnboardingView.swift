@@ -183,8 +183,8 @@ struct MacOnboardingView: View {
     case .requiresApproval:
       return "Turn on Foqos for Mac in Login Items so it opens after a restart."
     default:
-      if onboardingController.isCompleted {
-        return "Turn on Open at Login from the Foqos menu."
+      if onboardingController.isCompleted || loginItemController.hasMadeChoice {
+        return "Change Open at Login from the Foqos menu."
       }
       guard filterManager.status == .enabled else {
         return nil

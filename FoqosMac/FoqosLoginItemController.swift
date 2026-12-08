@@ -20,16 +20,26 @@ final class FoqosLoginItemController: ObservableObject {
   @Published private(set) var status: SMAppService.Status
   @Published private(set) var errorMessage: String?
 
+  private static let choiceKey = "hasChosenMacOpenAtLogin"
+
+  private let defaults: UserDefaults
   private let service: Service
   private let diagnostics: MacDiagnostics
   private var errorFields: [String: String] = [:]
+  private var failedRequest: Bool?
 
-  init(service: Service = .mainApp, diagnostics: MacDiagnostics = .shared) {
+  init(
+    service: Service = .mainApp, diagnostics: MacDiagnostics = .shared,
+    defaults: UserDefaults = .standard
+  ) {
+    self.defaults = defaults
     self.service = service
     self.diagnostics = diagnostics
     status = service.status()
     updateDiagnosticState()
   }
+
+  var hasMadeChoice: Bool { defaults.bool(forKey: Self.choiceKey) }
 
   /// Foqos asked to open at login: either it will, or macOS is waiting for the user's approval.
   var isRequested: Bool {
@@ -44,10 +54,27 @@ final class FoqosLoginItemController: ObservableObject {
         fields: ["status": Self.diagnosticName(newStatus)])
       status = newStatus
     }
+    if let failedRequest,
+      (failedRequest && newStatus == .enabled) || (!failedRequest && newStatus == .notRegistered)
+    {
+      errorMessage = nil
+      errorFields = [:]
+      self.failedRequest = nil
+    }
     updateDiagnosticState()
   }
 
+  func completeFirstSetup() {
+    guard !hasMadeChoice, !isRequested else { return }
+    updateEnabled(true)
+  }
+
   func setEnabled(_ enabled: Bool) {
+    defaults.set(true, forKey: Self.choiceKey)
+    updateEnabled(enabled)
+  }
+
+  private func updateEnabled(_ enabled: Bool) {
     var fields = ["requested": enabled ? "on" : "off"]
     do {
       if enabled {
@@ -57,7 +84,9 @@ final class FoqosLoginItemController: ObservableObject {
       }
       errorMessage = nil
       errorFields = [:]
+      failedRequest = nil
     } catch {
+      failedRequest = enabled
       errorMessage = error.localizedDescription
       errorFields = MacDiagnostics.errorFields(error)
       fields.merge(errorFields) { _, new in new }

@@ -8,11 +8,13 @@ final class FoqosLoginItemControllerTests: XCTestCase {
     var status: SMAppService.Status = .notRegistered
     var statusAfterRegister: SMAppService.Status = .enabled
     var error: Error?
+    var registerCount = 0
 
     var service: FoqosLoginItemController.Service {
       FoqosLoginItemController.Service(
         status: { self.status },
         register: {
+          self.registerCount += 1
           if let error = self.error { throw error }
           self.status = self.statusAfterRegister
         },
@@ -25,12 +27,17 @@ final class FoqosLoginItemControllerTests: XCTestCase {
   }
 
   private var directory: URL!
+  private var defaults: UserDefaults!
+  private var suiteName: String!
 
   override func setUp() {
     directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    suiteName = "FoqosLoginItemControllerTests.\(UUID().uuidString)"
+    defaults = UserDefaults(suiteName: suiteName)!
   }
 
   override func tearDown() {
+    defaults.removePersistentDomain(forName: suiteName)
     try? FileManager.default.removeItem(at: directory)
   }
 
@@ -75,29 +82,60 @@ final class FoqosLoginItemControllerTests: XCTestCase {
     XCTAssertEqual(FoqosLoginItemController.diagnosticName(.notFound), "notFound")
   }
 
+  func testGivenOptOutBeforeSetup_WhenControllerRecreatedAndSetupCompleted_ThenDoesNotRegister() {
+    let fake = FakeService()
+    fake.status = .enabled
+    makeController(fake).setEnabled(false)
+    makeController(fake).completeFirstSetup()
+    XCTAssertEqual(fake.registerCount, 0)
+    XCTAssertEqual(fake.status, .notRegistered)
+  }
+
+  func testGivenNoChoice_WhenSetupCompleted_ThenRequestsLogin() {
+    let fake = FakeService()
+    makeController(fake).completeFirstSetup()
+    XCTAssertEqual(fake.registerCount, 1)
+    XCTAssertEqual(fake.status, .enabled)
+  }
+
+  func testGivenFailedRegistration_WhenStatusRecovers_ThenClearsErrorAndDiagnostics() async throws {
+    let fake = FakeService()
+    fake.error = NSError(domain: "fixture", code: 1)
+    let diagnostics = MacDiagnostics(directory: directory)
+    let controller = makeController(fake, diagnostics: diagnostics)
+    controller.setEnabled(true)
+    controller.refresh()
+    XCTAssertNotNil(controller.errorMessage)
+    fake.status = .enabled
+    controller.refresh()
+    XCTAssertNil(controller.errorMessage)
+    let state = try await exportedState(diagnostics)
+    XCTAssertEqual(state["loginItem"]?["status"], "enabled")
+    XCTAssertNil(state["loginItem"]?["errorCode"])
+  }
+
+  func testGivenRevokedApproval_WhenCancelled_ThenRegistrationIsRemoved() {
+    let fake = FakeService()
+    fake.status = .requiresApproval
+    let controller = makeController(fake)
+    XCTAssertNotEqual(controller.status, .enabled)
+    controller.setEnabled(false)
+    XCTAssertEqual(controller.status, .notRegistered)
+  }
+
   private func makeController(_ fake: FakeService, diagnostics: MacDiagnostics? = nil)
     -> FoqosLoginItemController
   {
     FoqosLoginItemController(
-      service: fake.service, diagnostics: diagnostics ?? MacDiagnostics(directory: directory))
+      service: fake.service, diagnostics: diagnostics ?? MacDiagnostics(directory: directory),
+      defaults: defaults)
   }
 
   private func exportedState(_ diagnostics: MacDiagnostics) async throws
     -> [String: [String: String]]
   {
-    let archive = try await diagnostics.exportArchive()
-    let unpacked = directory.appendingPathComponent("unpacked")
-    let zip = directory.appendingPathComponent("export.zip")
-    try FileManager.default.createDirectory(at: unpacked, withIntermediateDirectories: true)
-    try archive.write(to: zip)
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-    process.arguments = ["-x", "-k", zip.path, unpacked.path]
-    try process.run()
-    process.waitUntilExit()
-    let stateFile = try XCTUnwrap(
-      FileManager.default.enumerator(at: unpacked, includingPropertiesForKeys: nil)?
-        .compactMap { $0 as? URL }.first { $0.lastPathComponent == "state.json" })
+    let files = try unpackDiagnosticsArchive(try await diagnostics.exportArchive(), in: directory)
+    let stateFile = files.appendingPathComponent("state.json")
     return try JSONDecoder().decode(
       [String: [String: String]].self, from: Data(contentsOf: stateFile))
   }

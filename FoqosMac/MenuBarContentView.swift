@@ -65,6 +65,12 @@ struct MenuBarContentView: View {
           }
           .buttonStyle(.link)
           .font(.caption)
+
+          Button("Cancel Open at Login Request") {
+            loginItemController.setEnabled(false)
+          }
+          .buttonStyle(.link)
+          .font(.caption)
         }
       }
 
@@ -132,8 +138,14 @@ struct MenuBarContentView: View {
         Toggle(
           "Open at Login",
           isOn: Binding(
-            get: { loginItemController.isRequested },
-            set: { loginItemController.setEnabled($0) }
+            get: { loginItemController.status == .enabled },
+            set: { enabled in
+              if enabled && loginItemController.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+              } else {
+                loginItemController.setEnabled(enabled)
+              }
+            }
           )
         )
         .toggleStyle(.switch)
