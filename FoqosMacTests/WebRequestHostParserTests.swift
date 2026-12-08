@@ -29,6 +29,28 @@ final class WebRequestHostParserTests: XCTestCase {
     XCTAssertEqual(flows.removeFlowsToClose(from: .disabled, to: rules), ["flow"])
   }
 
+  func testAdvancingCallbackChunksFeedHTTPParser() {
+    let chunks = ["GET / HTTP/1.1\r\n", "Ho", "st: blocked.", "example\r\n\r\n"]
+    var buffer = Data()
+    var offset = 0
+    for (index, chunk) in chunks.enumerated() {
+      let bytes = Data(chunk.utf8)
+      XCTAssertEqual(offset, buffer.count)
+      buffer.append(bytes)
+      offset += bytes.count
+      switch WebRequestHostParser.parse(buffer) {
+      case .needMoreData(let required):
+        XCTAssertLessThan(index, chunks.count - 1)
+        XCTAssertGreaterThan(required, buffer.count)
+      case .hostname(let hostname):
+        XCTAssertEqual(index, chunks.count - 1)
+        XCTAssertEqual(hostname, "blocked.example")
+      case .notClientHello:
+        XCTFail("Unexpected rejection of fragmented HTTP")
+      }
+    }
+  }
+
   func testAbsoluteFormUsesRequestAuthority() {
     let request = "GET http://blocked.example:8080/path?q=1 HTTP/1.1\r\nHost: cdn.example\r\n\r\n"
     guard case .hostname(let host) = WebRequestHostParser.parse(Data(request.utf8)) else {

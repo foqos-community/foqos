@@ -11,11 +11,14 @@ enum WebFlowDecision: Equatable {
   static func evaluate(
     hostname: String?, port: String, socketProtocol: Int32, rules: FilterRules
   ) -> Self {
+    guard webPorts.contains(port) else { return .allow }
+    guard rules.isEnabled || (port == "443" && socketProtocol == IPPROTO_TCP) else {
+      return .allow
+    }
+
     if let hostname, shouldBlock(hostname, rules: rules) {
       return .drop
     }
-
-    guard webPorts.contains(port) else { return .allow }
 
     switch socketProtocol {
     case IPPROTO_TCP:

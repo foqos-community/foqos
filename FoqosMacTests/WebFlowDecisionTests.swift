@@ -37,6 +37,8 @@ final class WebFlowDecisionTests: XCTestCase {
       }
     }
     XCTAssertEqual(decision("cdn.example", port: "1234", protocol: IPPROTO_TCP), .allow)
+    XCTAssertEqual(decision("blocked.example", port: "1234", protocol: IPPROTO_TCP), .allow)
+    XCTAssertEqual(decision("blocked.example", port: "1234", protocol: IPPROTO_UDP), .allow)
   }
 
   func testGivenDisabledRules_WhenEvaluatingFlows_ThenOnlyTCP443IsInspected() {
@@ -45,7 +47,7 @@ final class WebFlowDecisionTests: XCTestCase {
       XCTAssertEqual(
         WebFlowDecision.evaluate(
           hostname: hostname, port: "443", socketProtocol: IPPROTO_TCP, rules: paused),
-        .inspectTLS)
+        .inspectData)
       XCTAssertEqual(
         WebFlowDecision.evaluate(
           hostname: hostname, port: "443", socketProtocol: IPPROTO_UDP, rules: paused),
@@ -54,6 +56,14 @@ final class WebFlowDecisionTests: XCTestCase {
         WebFlowDecision.evaluate(
           hostname: hostname, port: "80", socketProtocol: IPPROTO_TCP, rules: paused),
         .allow)
+    }
+    for port in ["80", "8080", "8443"] {
+      for socketProtocol in [IPPROTO_TCP, IPPROTO_UDP] {
+        XCTAssertEqual(
+          WebFlowDecision.evaluate(
+            hostname: "blocked.example", port: port, socketProtocol: socketProtocol, rules: paused),
+          .allow)
+      }
     }
     XCTAssertFalse(WebFlowDecision.shouldBlock("blocked.example", rules: paused))
     XCTAssertTrue(WebFlowDecision.shouldBlock("blocked.example", rules: rules))

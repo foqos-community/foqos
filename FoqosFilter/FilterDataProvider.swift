@@ -162,10 +162,6 @@ final class FilterDataProvider: NEFilterDataProvider {
       return WebFlowDecision.shouldBlock(hostname, rules: rules) ? loggedDrop(hostname) : .allow()
     }
 
-    guard WebFlowDecision.webPorts.contains(endpoint.port) else {
-      return .allow()
-    }
-
     switch WebFlowDecision.evaluate(
       hostname: hostname, port: endpoint.port, socketProtocol: socketFlow.socketProtocol,
       rules: rules
