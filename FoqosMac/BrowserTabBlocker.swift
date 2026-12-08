@@ -35,17 +35,17 @@ private struct AppleEventTransport: BrowserTransport {
   private var target: NSAppleEventDescriptor { NSAppleEventDescriptor(processIdentifier: pid) }
 
   func windows(_ browser: SupportedBrowser) throws -> [NSAppleEventDescriptor] {
-    elements(try get(all(browser.windowClass)))
+    elements(try send("getd", object: all(browser.windowClass)))
   }
 
   func tabs(_ browser: SupportedBrowser, window: NSAppleEventDescriptor) throws
     -> [NSAppleEventDescriptor]
   {
-    elements(try get(all(browser.tabClass, in: window)))
+    elements(try send("getd", object: all(browser.tabClass, in: window)))
   }
 
   func address(_ browser: SupportedBrowser, tab: NSAppleEventDescriptor) throws -> String? {
-    try get(property(browser.urlProperty, of: tab)).stringValue
+    try send("getd", object: property(browser.urlProperty, of: tab)).stringValue
   }
 
   func prepareWrite(_ browser: SupportedBrowser) throws {
@@ -63,10 +63,6 @@ private struct AppleEventTransport: BrowserTransport {
   private func elements(_ value: NSAppleEventDescriptor) -> [NSAppleEventDescriptor] {
     guard value.descriptorType == typeAEList else { return [value] }
     return (0..<value.numberOfItems).compactMap { value.atIndex($0 + 1) }
-  }
-
-  private func get(_ object: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor {
-    try send("getd", object: object)
   }
 
   private func send(
