@@ -41,7 +41,17 @@ private struct BrowserTabControlRow: View {
       Label {
         Text(browser.name)
       } icon: {
-        BrowserIcon(bundleID: browser.id)
+        Group {
+          if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.id) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+              .resizable()
+              .interpolation(.high)
+          } else {
+            Image(systemName: "globe")
+          }
+        }
+        .frame(width: 16, height: 16)
+        .accessibilityHidden(true)
       }
       .lineLimit(1)
 
@@ -94,31 +104,6 @@ private struct BrowserTabControlRow: View {
       .buttonStyle(.borderless)
       .controlSize(.small)
       .help("Let Foqos switch blocked \(browser.name) tabs to a Foqos page")
-  }
-}
-
-private struct BrowserIcon: View {
-  let bundleID: String
-
-  var body: some View {
-    Group {
-      if let image = Self.icon(for: bundleID) {
-        Image(nsImage: image)
-          .resizable()
-          .interpolation(.high)
-      } else {
-        Image(systemName: "globe")
-      }
-    }
-    .frame(width: 16, height: 16)
-    .accessibilityHidden(true)
-  }
-
-  private static func icon(for bundleID: String) -> NSImage? {
-    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-      return nil
-    }
-    return NSWorkspace.shared.icon(forFile: url.path)
   }
 }
 
