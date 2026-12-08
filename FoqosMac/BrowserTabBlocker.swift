@@ -141,7 +141,6 @@ final class BrowserTabBlocker: ObservableObject {
     })
   private let consentQueue = DispatchQueue(label: "foqos.browser.consent")
   private var scanning: Set<String> = []
-  private var checking: Set<String> = []
   private var timer: Timer?
 
   init() { refresh() }
@@ -169,7 +168,7 @@ final class BrowserTabBlocker: ObservableObject {
     installed = SupportedBrowser.all.filter {
       NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.id) != nil
     }
-    for browser in installed where !checking.contains(browser.id) {
+    for browser in installed where access[browser.id] != .checking {
       guard
         let app = NSRunningApplication.runningApplications(withBundleIdentifier: browser.id).first,
         let queue = workers[browser.id]
@@ -181,7 +180,7 @@ final class BrowserTabBlocker: ObservableObject {
       queue.async { [weak self] in
         let result = browserPermission(pid: pid, prompt: false)
         Task { @MainActor [weak self] in
-          guard let self, !self.checking.contains(browser.id), !self.scanning.contains(browser.id)
+          guard let self, self.access[browser.id] != .checking, !self.scanning.contains(browser.id)
           else { return }
           self.access[browser.id] = result
         }
@@ -190,7 +189,7 @@ final class BrowserTabBlocker: ObservableObject {
   }
 
   func requestAccess(_ browser: SupportedBrowser) {
-    guard checking.insert(browser.id).inserted else { return }
+    guard access[browser.id] != .checking else { return }
     access[browser.id] = .checking
     Task { [self] in
       do {
@@ -204,7 +203,6 @@ final class BrowserTabBlocker: ObservableObject {
           configuration.activates = false
           app = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
         } else {
-          checking.remove(browser.id)
           access[browser.id] = .notRunning
           return
         }
@@ -212,12 +210,10 @@ final class BrowserTabBlocker: ObservableObject {
         consentQueue.async { [weak self] in
           let result = browserPermission(pid: pid, prompt: true)
           Task { @MainActor [weak self] in
-            self?.checking.remove(browser.id)
             self?.access[browser.id] = result
           }
         }
       } catch {
-        checking.remove(browser.id)
         access[browser.id] = .failed(Int32(clamping: (error as NSError).code))
       }
     }
@@ -234,7 +230,7 @@ final class BrowserTabBlocker: ObservableObject {
   private func scan() {
     guard policy.isEnabled else { return }
     for browser in SupportedBrowser.all
-    where !scanning.contains(browser.id) && !checking.contains(browser.id) {
+    where !scanning.contains(browser.id) && access[browser.id] != .checking {
       guard
         let app = NSRunningApplication.runningApplications(withBundleIdentifier: browser.id).first,
         let queue = workers[browser.id]
@@ -274,7 +270,7 @@ final class BrowserTabBlocker: ObservableObject {
         Task { @MainActor [weak self] in
           guard let self else { return }
           self.scanning.remove(browser.id)
-          if !self.checking.contains(browser.id) { self.access[browser.id] = finalResult }
+          if self.access[browser.id] != .checking { self.access[browser.id] = finalResult }
         }
       }
     }
