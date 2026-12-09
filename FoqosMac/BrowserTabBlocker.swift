@@ -267,7 +267,7 @@ final class BrowserTabBlocker: ObservableObject {
         let app = running(browser.id),
         let queue = workers[browser.id]
       else {
-        if let current = access[browser.id], current != .notRunning {
+        if access[browser.id] != .notRunning {
           receive(.notRunning)
         }
         continue

@@ -45,4 +45,31 @@ final class BrowserStatusRegressionTests: XCTestCase {
     try? await Task.sleep(nanoseconds: 300_000_000)
     XCTAssertEqual(blocker.access[browser.id], .connected)
   }
+
+  @MainActor
+  func testScanPublishesNotRunningWhileInitialRefreshIsPending() async {
+    let browser = SupportedBrowser.all[0]
+    let silentStarted = expectation(description: "initial silent permission request started")
+    let releaseSilent = DispatchSemaphore(value: 0)
+    defer { releaseSilent.signal() }
+    var isRunning = true
+    let blocker = BrowserTabBlocker(
+      isInstalled: { $0 == browser.id },
+      running: { id in
+        id == browser.id && isRunning
+          ? BrowserProcess(processIdentifier: 99999, launchDate: nil) : nil
+      },
+      permission: { _, _ in
+        silentStarted.fulfill()
+        _ = releaseSilent.wait(timeout: .now() + 5)
+        return .notDetermined
+      }
+    )
+    await fulfillment(of: [silentStarted], timeout: 5)
+    XCTAssertNil(blocker.access[browser.id])
+    isRunning = false
+    blocker.update(rules: FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    XCTAssertEqual(blocker.access[browser.id], .notRunning)
+  }
+
 }
