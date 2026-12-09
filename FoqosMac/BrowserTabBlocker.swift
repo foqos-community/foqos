@@ -191,7 +191,7 @@ final class BrowserTabBlocker: ObservableObject {
 
   func refresh() {
     installed = SupportedBrowser.all.filter { isInstalled($0.id) }
-    for browser in installed where access[browser.id] != .checking {
+    for browser in installed where !policy.isEnabled && access[browser.id] != .checking {
       let receive = statusHandler(for: browser)
       guard
         let app = running(browser.id),
