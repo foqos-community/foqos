@@ -79,14 +79,31 @@ protocol BrowserTransport {
   func setAddress(_ address: String, browser: SupportedBrowser, tab: Reference) throws
 }
 
+private func isBrowserLevelFailure(_ error: Error) -> Bool {
+  [-1744, -1743, -600, -609].contains((error as NSError).code)
+}
+
+/// Throws when a failed Apple Event means the rest of the sweep cannot proceed. A timeout on one
+/// tab is recoverable only if the browser still answers a browser-wide request on the same worker.
+private func abortIfBrowserUnusable<T: BrowserTransport>(
+  after error: Error, browser: SupportedBrowser, transport: T, policy: BrowserTabPolicy
+) throws {
+  if isBrowserLevelFailure(error) { throw error }
+  guard (error as NSError).code == -1712, policy.isEnabled else { return }
+  do {
+    _ = try transport.windows(browser)
+  } catch let probeFailure {
+    throw isBrowserLevelFailure(probeFailure) ? probeFailure : error
+  }
+}
+
 func sweep<T: BrowserTransport>(
   browser: SupportedBrowser, transport: T, policy: BrowserTabPolicy, page: URL
 ) throws {
   var firstFailure: Error?
   func record(_ error: Error) throws {
-    let code = (error as NSError).code
-    if code == -1744 || code == -1743 || code == -600 || code == -609 { throw error }
-    if code != -1728 && firstFailure == nil { firstFailure = error }
+    try abortIfBrowserUnusable(after: error, browser: browser, transport: transport, policy: policy)
+    if (error as NSError).code != -1728 && firstFailure == nil { firstFailure = error }
   }
 
   for window in try transport.windows(browser) {
