@@ -248,7 +248,7 @@ final class BrowserTabBlocker: ObservableObject {
     uniqueKeysWithValues: SupportedBrowser.all.map {
       ($0.id, DispatchQueue(label: "foqos.browser.\($0.id)"))
     })
-  private let consentQueue = DispatchQueue(label: "foqos.browser.consent")
+  private let consentQueue = DispatchQueue(label: "foqos.browser.consent", attributes: .concurrent)
   private var statusRequests: [String: UUID] = [:]
   private var scanning: Set<String> = []
   private var timer: Timer?
