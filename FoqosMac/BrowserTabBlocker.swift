@@ -24,6 +24,100 @@ import AppKit
 import Carbon
 import Foundation
 
+struct SupportedBrowser: Identifiable, Hashable, Sendable {
+  let id: String
+  let name: String
+  var windowClass = "cwin"
+  var tabClass = "CrTb"
+  var urlProperty = "URL "
+
+  static let all: [SupportedBrowser] = [
+    .init(id: "com.apple.Safari", name: "Safari", tabClass: "bTab", urlProperty: "pURL"),
+    .init(id: "com.google.Chrome", name: "Google Chrome"),
+    .init(id: "company.thebrowser.dia", name: "Dia", tabClass: "DiaT"),
+    .init(id: "company.thebrowser.Browser", name: "Arc", windowClass: "WiND", tabClass: "tAbB"),
+    .init(id: "com.brave.Browser", name: "Brave"),
+    .init(id: "com.microsoft.edgemac", name: "Microsoft Edge"),
+    .init(id: "com.operasoftware.Opera", name: "Opera"),
+    .init(id: "net.imput.helium", name: "Helium"),
+  ]
+}
+
+final class BrowserTabPolicy: @unchecked Sendable {
+  private let lock = NSLock()
+  private var rules = FilterRules.disabled
+
+  func update(_ rules: FilterRules) {
+    lock.withLock { self.rules = rules }
+  }
+
+  var isEnabled: Bool {
+    lock.withLock { rules.isEnabled }
+  }
+
+  func blockedHost(in address: String) -> String? {
+    guard let url = URL(string: address),
+      let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+      let host = url.host
+    else { return nil }
+    return lock.withLock { rules.isEnabled && rules.shouldBlock(host) ? host : nil }
+  }
+
+  static func blockedPageURL(base: URL, host: String) -> URL? {
+    var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+    components?.fragment = host
+    return components?.url
+  }
+}
+
+protocol BrowserTransport {
+  associatedtype Reference
+  func windows(_ browser: SupportedBrowser) throws -> [Reference]
+  func tabs(_ browser: SupportedBrowser, window: Reference) throws -> [Reference]
+  func address(_ browser: SupportedBrowser, tab: Reference) throws -> String?
+  func prepareWrite(_ browser: SupportedBrowser) throws
+  func setAddress(_ address: String, browser: SupportedBrowser, tab: Reference) throws
+}
+
+func sweep<T: BrowserTransport>(
+  browser: SupportedBrowser, transport: T, policy: BrowserTabPolicy, page: URL
+) throws {
+  var firstFailure: Error?
+  func record(_ error: Error) throws {
+    let code = (error as NSError).code
+    if code == -1744 || code == -1743 || code == -600 || code == -609 { throw error }
+    if code != -1728 && firstFailure == nil { firstFailure = error }
+  }
+
+  for window in try transport.windows(browser) {
+    guard policy.isEnabled else { break }
+    let tabs: [T.Reference]
+    do {
+      tabs = try transport.tabs(browser, window: window)
+    } catch {
+      try record(error)
+      continue
+    }
+    for tab in tabs {
+      guard policy.isEnabled else { break }
+      do {
+        guard let original = try transport.address(browser, tab: tab),
+          policy.blockedHost(in: original) != nil
+        else { continue }
+        try transport.prepareWrite(browser)
+        guard let current = try transport.address(browser, tab: tab), current == original,
+          let host = policy.blockedHost(in: current),
+          let destination = BrowserTabPolicy.blockedPageURL(base: page, host: host)
+        else { continue }
+        try transport.setAddress(destination.absoluteString, browser: browser, tab: tab)
+      } catch {
+        try record(error)
+      }
+    }
+  }
+  if let firstFailure { throw firstFailure }
+}
+
 enum BrowserAccess: Equatable, Sendable {
   case notRunning, notDetermined, checking, connected, denied
   case failed(Int32)
@@ -79,7 +173,9 @@ struct AppleEventTransport: BrowserTransport {
     )
     event.setParam(object, forKeyword: keyDirectObject)
     if let value { event.setParam(value, forKeyword: keyAEData) }
-    let reply = try dispatch(event, browserBackgroundSendOptions, 1)
+    let reply = try dispatch(
+      event, [.waitForReply, .neverInteract, .init(rawValue: UInt(kAEDoNotPromptForUserConsent))], 1
+    )
     if let error = reply.paramDescriptor(forKeyword: keyErrorNumber), error.int32Value != 0 {
       throw NSError(domain: NSOSStatusErrorDomain, code: Int(error.int32Value))
     }
@@ -120,8 +216,11 @@ struct AppleEventTransport: BrowserTransport {
 
 private func browserPermission(pid: pid_t, prompt: Bool) -> BrowserAccess {
   let target = NSAppleEventDescriptor(processIdentifier: pid)
-  let status = AEDeterminePermissionToAutomateTarget(
-    target.aeDesc, typeWildCard, typeWildCard, prompt)
+  return browserAccess(
+    AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, prompt))
+}
+
+private func browserAccess(_ status: OSStatus) -> BrowserAccess {
   switch status {
   case noErr: return .connected
   case OSStatus(errAEEventWouldRequireUserConsent): return .notDetermined
@@ -291,13 +390,7 @@ final class BrowserTabBlocker: ObservableObject {
             )
           } catch {
             let code = Int32(clamping: (error as NSError).code)
-            switch code {
-            case -1728: break
-            case -1744: result = .notDetermined
-            case -1743: result = .denied
-            case -600: result = .notRunning
-            default: result = .failed(code)
-            }
+            if code != -1728 { result = code == noErr ? .failed(code) : browserAccess(code) }
           }
         }
         let finalResult = result

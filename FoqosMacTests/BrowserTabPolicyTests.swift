@@ -39,11 +39,11 @@ final class BrowserTabPolicyTests: XCTestCase {
     }
     try sweep(browser: browser, transport: fixture, policy: policy, page: page)
     XCTAssertEqual(fixture.writes.map(\.tab), [1, 4, 5])
-    for write in fixture.writes {
-      let components = try XCTUnwrap(URLComponents(string: write.address))
-      XCTAssertEqual(components.url?.deletingFragment, page)
-      XCTAssertEqual(components.fragment, write.tab == 1 ? "reddit.com" : "xn--bcher-kva.example")
-    }
+    XCTAssertEqual(
+      fixture.writes.map(\.address),
+      ["reddit.com", "xn--bcher-kva.example", "xn--bcher-kva.example"].map {
+        "\(page.absoluteString)#\($0)"
+      })
   }
 
   func testPolicyChangeDuringPreflightPreventsWrite() throws {
@@ -188,13 +188,5 @@ private final class FixtureTransport: BrowserTransport {
   func prepareWrite(_ browser: SupportedBrowser) throws { onPrepare?(currentTab) }
   func setAddress(_ address: String, browser: SupportedBrowser, tab: Int) throws {
     writes.append((tab: tab, address: address))
-  }
-}
-
-extension URL {
-  fileprivate var deletingFragment: URL? {
-    var components = URLComponents(url: self, resolvingAgainstBaseURL: false)
-    components?.fragment = nil
-    return components?.url
   }
 }

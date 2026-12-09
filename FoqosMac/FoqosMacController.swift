@@ -36,12 +36,9 @@ final class FoqosMacController: ObservableObject {
     FileManager.default.ubiquityIdentityToken != nil
   }
 
-  init(
-    filterManager: FoqosFilterManager = FoqosFilterManager(),
-    tabBlocker: BrowserTabBlocker? = nil
-  ) {
+  init(filterManager: FoqosFilterManager = FoqosFilterManager(), tabBlocker: BrowserTabBlocker) {
     self.filterManager = filterManager
-    self.tabBlocker = tabBlocker ?? BrowserTabBlocker()
+    self.tabBlocker = tabBlocker
 
     startObserving()
     refreshFromCloud(trigger: "app_launch")

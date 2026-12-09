@@ -102,13 +102,6 @@ final class BrowserStatusRegressionTests: XCTestCase {
     showSecondBrowser = true
     blocker.refresh()
     XCTAssertEqual(blocker.installed.map(\.id), [browser.id, newlyInstalled.id])
-    if runningLookups != lookupsAfterScan {
-      let overwritten = expectation(description: "old refresh overwrote enforcement failure")
-      blocker.$access.filter { $0[browser.id] == .connected }.first().sink { _ in
-        overwritten.fulfill()
-      }.store(in: &subscriptions)
-      await fulfillment(of: [overwritten], timeout: 5)
-    }
     XCTAssertEqual(runningLookups, lookupsAfterScan)
     XCTAssertEqual(blocker.access[browser.id], .failed(-43))
     blocker.update(rules: .disabled)
