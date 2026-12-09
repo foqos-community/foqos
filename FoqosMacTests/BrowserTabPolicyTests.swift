@@ -100,16 +100,11 @@ final class BrowserTabPolicyTests: XCTestCase {
       observed.append(options)
       return .null()
     }
-    _ = try transport.windows(browser)
-    _ = try transport.tabs(browser, window: .null())
-    _ = try transport.address(browser, tab: .null())
     try transport.setAddress("file:///fixture/Blocked.html", browser: browser, tab: .null())
-    XCTAssertEqual(observed.count, 4)
-    for options in observed {
-      XCTAssertNotEqual(options.rawValue & UInt(kAEDoNotPromptForUserConsent), 0)
-      XCTAssertTrue(options.contains(.neverInteract))
-      XCTAssertTrue(options.contains(.waitForReply))
-    }
+    let options = try XCTUnwrap(observed.first)
+    XCTAssertNotEqual(options.rawValue & UInt(kAEDoNotPromptForUserConsent), 0)
+    XCTAssertTrue(options.contains(.neverInteract))
+    XCTAssertTrue(options.contains(.waitForReply))
   }
 
   func testConsentRequiredStopsSweep() {

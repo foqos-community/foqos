@@ -243,6 +243,7 @@ final class BrowserTabBlocker: ObservableObject {
   private let isInstalled: (String) -> Bool
   private let running: (String) -> BrowserProcess?
   private let permission: (pid_t, Bool) -> BrowserAccess
+  private let refreshCompleted: (@MainActor () -> Void)?
   private let workers = Dictionary(
     uniqueKeysWithValues: SupportedBrowser.all.map {
       ($0.id, DispatchQueue(label: "foqos.browser.\($0.id)"))
@@ -261,11 +262,13 @@ final class BrowserTabBlocker: ObservableObject {
         BrowserProcess(processIdentifier: $0.processIdentifier, launchDate: $0.launchDate)
       }
     },
-    permission: @escaping (pid_t, Bool) -> BrowserAccess = browserPermission
+    permission: @escaping (pid_t, Bool) -> BrowserAccess = browserPermission,
+    refreshCompleted: (@MainActor () -> Void)? = nil
   ) {
     self.isInstalled = isInstalled
     self.running = running
     self.permission = permission
+    self.refreshCompleted = refreshCompleted
     refresh()
   }
 
@@ -301,9 +304,13 @@ final class BrowserTabBlocker: ObservableObject {
       }
       let pid = app.processIdentifier
       let permission = permission
+      let refreshCompleted = refreshCompleted
       queue.async {
         let result = permission(pid, false)
-        Task { @MainActor in receive(result) }
+        Task { @MainActor in
+          receive(result)
+          refreshCompleted?()
+        }
       }
     }
   }

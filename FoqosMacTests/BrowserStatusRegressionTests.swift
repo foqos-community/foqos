@@ -7,7 +7,8 @@ final class BrowserStatusRegressionTests: XCTestCase {
   func testSuccessfulAllowSurvivesOlderRefresh() async {
     let browser = SupportedBrowser.all[0]
     let silentStarted = expectation(description: "silent permission request started")
-    let silentReleased = expectation(description: "silent permission request returned")
+    let silentProcessed = expectation(description: "stale permission result processed")
+    var refreshCompletions = 0
     let consentGranted = expectation(description: "explicit consent result applied")
     let releaseSilent = DispatchSemaphore(value: 0)
     let lock = NSLock()
@@ -20,9 +21,12 @@ final class BrowserStatusRegressionTests: XCTestCase {
         if lock.withLock({ blockSilent }) {
           silentStarted.fulfill()
           _ = releaseSilent.wait(timeout: .now() + 5)
-          silentReleased.fulfill()
         }
         return .notDetermined
+      },
+      refreshCompleted: {
+        refreshCompletions += 1
+        if refreshCompletions == 2 { silentProcessed.fulfill() }
       }
     )
     defer { releaseSilent.signal() }
@@ -41,8 +45,7 @@ final class BrowserStatusRegressionTests: XCTestCase {
     blocker.requestAccess(browser)
     await fulfillment(of: [consentGranted], timeout: 5)
     releaseSilent.signal()
-    await fulfillment(of: [silentReleased], timeout: 5)
-    try? await Task.sleep(nanoseconds: 300_000_000)
+    await fulfillment(of: [silentProcessed], timeout: 5)
     XCTAssertEqual(blocker.access[browser.id], .connected)
   }
 
@@ -50,6 +53,7 @@ final class BrowserStatusRegressionTests: XCTestCase {
   func testScanPublishesNotRunningWhileInitialRefreshIsPending() async {
     let browser = SupportedBrowser.all[0]
     let silentStarted = expectation(description: "initial silent permission request started")
+    let staleProcessed = expectation(description: "initial stale result processed")
     let releaseSilent = DispatchSemaphore(value: 0)
     defer { releaseSilent.signal() }
     var isRunning = true
@@ -63,12 +67,17 @@ final class BrowserStatusRegressionTests: XCTestCase {
         silentStarted.fulfill()
         _ = releaseSilent.wait(timeout: .now() + 5)
         return .notDetermined
-      }
+      },
+      refreshCompleted: { staleProcessed.fulfill() }
     )
     await fulfillment(of: [silentStarted], timeout: 5)
     XCTAssertNil(blocker.access[browser.id])
     isRunning = false
     blocker.update(rules: FilterRules(isEnabled: true, domains: ["reddit.com"]))
+    XCTAssertEqual(blocker.access[browser.id], .notRunning)
+    blocker.update(rules: .disabled)
+    releaseSilent.signal()
+    await fulfillment(of: [staleProcessed], timeout: 5)
     XCTAssertEqual(blocker.access[browser.id], .notRunning)
   }
 
