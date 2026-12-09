@@ -75,10 +75,12 @@ private struct BrowserTabControlRow: View {
         Text("Not running")
           .font(.caption)
           .foregroundStyle(.secondary)
-        allowButton
+        actionButton("Open and Allow", action: requestAccess)
+          .help("Open \(browser.name) in the background and ask to let Foqos switch blocked tabs")
       }
     case .notDetermined:
-      allowButton
+      actionButton("Allow", action: requestAccess)
+        .help("Let Foqos switch blocked \(browser.name) tabs to a Foqos page")
     case .checking:
       HStack(spacing: 6) {
         ProgressView()
@@ -88,22 +90,21 @@ private struct BrowserTabControlRow: View {
           .foregroundStyle(.secondary)
       }
     case .denied:
-      Button("Open Settings", action: openAutomationSettings)
-        .buttonStyle(.borderless)
-        .controlSize(.small)
+      actionButton("Open Settings", action: openAutomationSettings)
         .help("Allow Foqos to control \(browser.name) in Privacy & Security › Automation")
     case .failed(let code):
-      Text("Not responding (\(code))")
+      // An OSStatus identifier: keep it ungrouped so it matches logs and documentation.
+      Text("Not responding (\(String(code)))")
         .font(.caption)
         .foregroundStyle(.orange)
     }
   }
 
-  private var allowButton: some View {
-    Button("Allow", action: requestAccess)
-      .buttonStyle(.borderless)
+  // Bordered, like the menu's filter setup button, so actions don't read as status text.
+  private func actionButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+    Button(title, action: action)
+      .buttonStyle(.bordered)
       .controlSize(.small)
-      .help("Let Foqos switch blocked \(browser.name) tabs to a Foqos page")
   }
 }
 
