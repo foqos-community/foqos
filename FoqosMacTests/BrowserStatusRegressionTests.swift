@@ -122,4 +122,41 @@ final class BrowserStatusRegressionTests: XCTestCase {
     await fulfillment(of: [refreshed], timeout: 5)
   }
 
+  @MainActor
+  func testConsentRequestsDoNotBlockOtherBrowsers() async {
+    let first = SupportedBrowser.all[0]
+    let second = SupportedBrowser.all[1]
+    let firstStarted = expectation(description: "first consent entered")
+    let secondStarted = expectation(description: "second consent entered")
+    let secondConnected = expectation(description: "second consent applied")
+    let releaseFirst = DispatchSemaphore(value: 0)
+    defer { releaseFirst.signal() }
+    let blocker = BrowserTabBlocker(
+      isInstalled: { _ in false },
+      running: { id in
+        BrowserProcess(processIdentifier: id == first.id ? 101 : 102, launchDate: nil)
+      },
+      permission: { pid, prompt in
+        guard prompt else { return .notDetermined }
+        if pid == 101 {
+          firstStarted.fulfill()
+          releaseFirst.wait()
+        } else {
+          secondStarted.fulfill()
+        }
+        return .connected
+      }
+    )
+    var subscriptions = Set<AnyCancellable>()
+    blocker.$access.filter { $0[second.id] == .connected }.first().sink { _ in
+      secondConnected.fulfill()
+    }.store(in: &subscriptions)
+    blocker.requestAccess(first)
+    await fulfillment(of: [firstStarted], timeout: 5)
+    blocker.requestAccess(second)
+    await fulfillment(of: [secondStarted, secondConnected], timeout: 3)
+    XCTAssertEqual(blocker.access[first.id], .checking)
+    XCTAssertEqual(blocker.access[second.id], .connected)
+  }
+
 }
