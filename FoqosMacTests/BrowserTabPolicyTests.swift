@@ -94,6 +94,27 @@ final class BrowserTabPolicyTests: XCTestCase {
     }
   }
 
+  func testSilentBrowserStopsAfterProbeAndSkipsProbeWhenDisabled() {
+    for disableOnTimeout in [false, true] {
+      let policy = BrowserTabPolicy()
+      policy.update(FilterRules(isEnabled: true, domains: ["reddit.com"]))
+      let fixture = FixtureTransport()
+      fixture.silenceAfterFirstRead = true
+      fixture.onTimeout = {
+        if disableOnTimeout { policy.update(.disabled) }
+      }
+      XCTAssertThrowsError(
+        try sweep(browser: browser, transport: fixture, policy: policy, page: page)
+      ) {
+        XCTAssertEqual(($0 as NSError).code, -1712)
+      }
+      XCTAssertEqual(fixture.windowCalls, disableOnTimeout ? 1 : 2)
+      XCTAssertEqual(fixture.tabWindows, [0])
+      XCTAssertEqual(fixture.readTabs, [1])
+      XCTAssertTrue(fixture.writes.isEmpty)
+    }
+  }
+
   func testBackgroundEventsDoNotPromptForConsent() throws {
     var observed: [NSAppleEventDescriptor.SendOptions] = []
     let transport = AppleEventTransport(pid: 0, launchDate: nil) { _, options, _ in
@@ -165,11 +186,29 @@ private final class FixtureTransport: BrowserTransport {
   var onPrepare: ((Int) -> Void)?
   var currentTab = 0
   var onRead: ((Int) -> Void)?
-  func windows(_ browser: SupportedBrowser) throws -> [Int] { [0, 1] }
+  var silenceAfterFirstRead = false
+  var silent = false
+  var onTimeout: (() -> Void)?
+  var windowCalls = 0
+  var tabWindows: [Int] = []
+  var readTabs: [Int] = []
+  func windows(_ browser: SupportedBrowser) throws -> [Int] {
+    windowCalls += 1
+    if silent { throw NSError(domain: NSOSStatusErrorDomain, code: -1712) }
+    return [0, 1]
+  }
   func tabs(_ browser: SupportedBrowser, window: Int) throws -> [Int] {
-    window == 0 ? [1, 2, 3] : [4, 5]
+    tabWindows.append(window)
+    if silent { throw NSError(domain: NSOSStatusErrorDomain, code: -1712) }
+    return window == 0 ? [1, 2, 3] : [4, 5]
   }
   func address(_ browser: SupportedBrowser, tab: Int) throws -> String? {
+    readTabs.append(tab)
+    if silenceAfterFirstRead {
+      silent = true
+      onTimeout?()
+    }
+    if silent { throw NSError(domain: NSOSStatusErrorDomain, code: -1712) }
     currentTab = tab
     onRead?(tab)
     if let code = failures[tab] { throw NSError(domain: NSOSStatusErrorDomain, code: code) }
