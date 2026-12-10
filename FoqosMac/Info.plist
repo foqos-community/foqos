@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Foqos switches open tabs on blocked websites to a Foqos page during a session.</string>
 	<key>NSSystemExtensionUsageDescription</key>
 	<string>Foqos uses a network filter to block distracting websites during active sessions.</string>
 	<key>SUEnableInstallerLauncherService</key>

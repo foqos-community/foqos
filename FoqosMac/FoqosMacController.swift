@@ -6,6 +6,7 @@ final class FoqosMacController: ObservableObject {
   @Published private(set) var syncedRecord: ActiveProfileSyncRecord?
 
   private let cloudStore = NSUbiquitousKeyValueStore.default
+  private let tabBlocker: BrowserTabBlocker
   private let filterManager: FoqosFilterManager
   private var cloudObserver: NSObjectProtocol?
   private var identityObserver: NSObjectProtocol?
@@ -35,8 +36,9 @@ final class FoqosMacController: ObservableObject {
     FileManager.default.ubiquityIdentityToken != nil
   }
 
-  init(filterManager: FoqosFilterManager = FoqosFilterManager()) {
+  init(filterManager: FoqosFilterManager = FoqosFilterManager(), tabBlocker: BrowserTabBlocker) {
     self.filterManager = filterManager
+    self.tabBlocker = tabBlocker
 
     startObserving()
     refreshFromCloud(trigger: "app_launch")
@@ -107,6 +109,7 @@ final class FoqosMacController: ObservableObject {
   func quit() {
     diagnostics.record(
       "app.quit_requested", "Submitting disabled rules before quitting; completion is not awaited.")
+    tabBlocker.update(rules: .disabled)
     filterManager.setRules(.disabled)
     NSApplication.shared.terminate(nil)
   }
@@ -168,11 +171,8 @@ final class FoqosMacController: ObservableObject {
       level: isAllowModeActive ? .warning : .info, fields: fields
     )
     diagnostics.updateState("rules", fields: fields)
-    filterManager.setRules(
-      FilterRules(
-        isEnabled: isBlocking,
-        domains: activeDomains
-      ), attemptID: attemptID
-    )
+    let rules = FilterRules(isEnabled: isBlocking, domains: activeDomains)
+    filterManager.setRules(rules, attemptID: attemptID)
+    tabBlocker.update(rules: rules)
   }
 }
