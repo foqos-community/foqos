@@ -96,14 +96,27 @@ final class FilterDataProvider: NEFilterDataProvider {
       }
       return .init(passBytes: 0, peekBytes: byteCount)
 
+    case .exceedsMaximum:
+      logInspectionStopped(
+        reason: "buffer_limit", offset: offset, held: data.count, received: readBytes.count)
+      removeBuffer(for: flow)
+      return .allow()
+
     case .notClientHello:
+      logInspectionStopped(
+        reason: "rejected_by_parser", offset: offset, held: data.count, received: readBytes.count)
       removeBuffer(for: flow)
       return .allow()
     }
   }
 
   override func handleOutboundDataComplete(for flow: NEFilterFlow) -> NEFilterDataVerdict {
-    removeBuffer(for: flow)
+    stateLock.lock()
+    let held = outboundBuffers.removeValue(forKey: flow.identifier)?.count ?? 0
+    stateLock.unlock()
+    if held > 0 {
+      logger.notice("TLS inspection stopped: reason=incomplete_at_completion held=\(held)")
+    }
     return .allow()
   }
 
@@ -218,10 +231,15 @@ final class FilterDataProvider: NEFilterDataProvider {
 
     let identifier = flow.identifier
     var buffer = outboundBuffers[identifier] ?? Data()
-    guard
-      offset == buffer.count,
-      buffer.count + data.count <= TLSClientHelloParser.maximumByteCount
-    else {
+    guard offset == buffer.count else {
+      logInspectionStopped(
+        reason: "offset_gap", offset: offset, held: buffer.count, received: data.count)
+      outboundBuffers.removeValue(forKey: identifier)
+      return nil
+    }
+    guard buffer.count + data.count <= TLSClientHelloParser.maximumByteCount else {
+      logInspectionStopped(
+        reason: "buffer_limit", offset: offset, held: buffer.count, received: data.count)
       outboundBuffers.removeValue(forKey: identifier)
       return nil
     }
@@ -229,6 +247,12 @@ final class FilterDataProvider: NEFilterDataProvider {
     buffer.append(data)
     outboundBuffers[identifier] = buffer
     return buffer
+  }
+
+  private func logInspectionStopped(reason: String, offset: Int, held: Int, received: Int) {
+    logger.notice(
+      "TLS inspection stopped: reason=\(reason, privacy: .public) offset=\(offset) held=\(held) received=\(received)"
+    )
   }
 
   private func removeBuffer(for flow: NEFilterFlow) {
