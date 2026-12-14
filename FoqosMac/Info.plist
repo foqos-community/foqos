@@ -30,8 +30,6 @@
 	<string></string>
 	<key>NSSystemExtensionUsageDescription</key>
 	<string>Foqos uses a network filter to block distracting websites during active sessions.</string>
-	<key>SUEnableInstallerLauncherService</key>
-	<true/>
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/awaseem/foqos/main/appcast-macos.xml</string>
 	<key>SUPublicEDKey</key>

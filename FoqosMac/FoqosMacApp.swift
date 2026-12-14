@@ -5,8 +5,10 @@ import SwiftUI
 struct FoqosMacApp: App {
   @NSApplicationDelegateAdaptor(FoqosMacAppDelegate.self) private var appDelegate
 
+  @StateObject private var appSettings: MacAppSettingsModel
   @StateObject private var controller: FoqosMacController
   @StateObject private var filterManager: FoqosFilterManager
+  @StateObject private var loginItemController: FoqosLoginItemController
   @StateObject private var onboardingController: FoqosOnboardingWindowController
   @StateObject private var updaterController: FoqosUpdaterController
 
@@ -19,14 +21,22 @@ struct FoqosMacApp: App {
     MacDiagnostics.shared.record(
       "app.launched", "Foqos Mac launched; local diagnostics are active.", fields: appFields)
     MacDiagnostics.shared.updateState("app", fields: appFields)
+    let appSettings = MacAppSettingsModel()
+    _appSettings = StateObject(wrappedValue: appSettings)
     let filterManager = FoqosFilterManager()
-    let onboardingController = FoqosOnboardingWindowController(filterManager: filterManager)
+    let loginItemController = FoqosLoginItemController()
+    let onboardingController = FoqosOnboardingWindowController(
+      filterManager: filterManager, loginItemController: loginItemController)
+    let controller = FoqosMacController(filterManager: filterManager, appSettings: appSettings)
     _filterManager = StateObject(wrappedValue: filterManager)
-    _controller = StateObject(wrappedValue: FoqosMacController(filterManager: filterManager))
+    _loginItemController = StateObject(wrappedValue: loginItemController)
+    _controller = StateObject(wrappedValue: controller)
     _onboardingController = StateObject(wrappedValue: onboardingController)
     _updaterController = StateObject(wrappedValue: FoqosUpdaterController())
     appDelegate.configure(
       filterManager: filterManager,
+      controller: controller,
+      loginItemController: loginItemController,
       onboardingController: onboardingController
     )
 
@@ -58,7 +68,9 @@ struct FoqosMacApp: App {
     MenuBarExtra {
       MenuBarContentView()
         .environmentObject(controller)
+        .environmentObject(appSettings)
         .environmentObject(filterManager)
+        .environmentObject(loginItemController)
         .environmentObject(onboardingController)
         .environmentObject(updaterController)
     } label: {
@@ -72,9 +84,10 @@ struct FoqosMacApp: App {
     case .approvalRequired, .disabled, .failed, .notConfigured, .requiresRestart:
       return "exclamationmark.triangle.fill"
     case .enabled:
-      return controller.isBlocking ? "hourglass.circle.fill" : "hourglass"
+      return controller.isBlocking || appSettings.isEnforcing
+        ? "hourglass.circle.fill" : "hourglass"
     case .activatingExtension, .configuringFilter, .unknown:
-      return "hourglass"
+      return appSettings.isEnforcing ? "hourglass.circle.fill" : "hourglass"
     }
   }
 }

@@ -13,8 +13,14 @@ final class FilterDataProvider: NEFilterDataProvider {
   private var configurationObservation: NSKeyValueObservation?
   private var outboundBuffers: [UUID: Data] = [:]
   private var rules = FilterRules.disabled
+  private var ruleIntent = FilterRules.disabled
+  private var deadlineTimer: DispatchSourceTimer?
+  private var isRunning = false
 
   override func startFilter(completionHandler: @escaping (Error?) -> Void) {
+    stateLock.lock()
+    isRunning = true
+    stateLock.unlock()
     configurationObservation = observe(\.filterConfiguration, options: [.new]) {
       [weak self] _, _ in
       self?.reloadRules()
@@ -38,6 +44,9 @@ final class FilterDataProvider: NEFilterDataProvider {
     configurationObservation = nil
 
     stateLock.lock()
+    isRunning = false
+    deadlineTimer?.cancel()
+    deadlineTimer = nil
     activeWebFlows.removeAll()
     outboundBuffers.removeAll()
     stateLock.unlock()
@@ -107,13 +116,30 @@ final class FilterDataProvider: NEFilterDataProvider {
     return .allow()
   }
 
-  private func reloadRules() {
-    let updatedRules = configuredRules
+  override func wake() {
+    reloadRules()
+  }
 
+  private func reloadRules() {
     stateLock.lock()
-    let shouldResetFlows = updatedRules.isEnabled && updatedRules != rules
-    rules = updatedRules
-    let flowsToReset = shouldResetFlows ? Array(activeWebFlows.values) : []
+    guard isRunning else {
+      stateLock.unlock()
+      return
+    }
+    let intent = configuredRules
+    ruleIntent = intent
+    let now = Date()
+    let updatedRules = intent.effective(at: now)
+    deadlineTimer?.cancel()
+    deadlineTimer = nil
+    if !intent.isEnabled, let deadline = intent.resumeAt, deadline > now {
+      let timer = DispatchSource.makeTimerSource(queue: .global())
+      timer.schedule(wallDeadline: .now() + deadline.timeIntervalSinceNow)
+      timer.setEventHandler { [weak self] in self?.reloadRules() }
+      deadlineTimer = timer
+      timer.resume()
+    }
+    let flowsToReset = replaceRules(with: updatedRules)
     stateLock.unlock()
 
     logger.notice(
@@ -125,7 +151,18 @@ final class FilterDataProvider: NEFilterDataProvider {
     }
   }
 
+  // Called with stateLock held; item 5 refines this selection.
+  private func replaceRules(with effective: FilterRules) -> [NEFilterSocketFlow] {
+    let shouldResetFlows = effective.isEnabled && effective != rules
+    rules = effective
+    return shouldResetFlows ? Array(activeWebFlows.values) : []
+  }
+
   private var currentRules: FilterRules {
+    stateLock.lock()
+    let needsReload = ruleIntent.effective(at: Date()) != rules
+    stateLock.unlock()
+    if needsReload { reloadRules() }
     stateLock.lock()
     defer {
       stateLock.unlock()
