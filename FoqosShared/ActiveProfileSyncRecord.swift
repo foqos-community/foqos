@@ -21,6 +21,9 @@ struct ActiveProfileSyncRecord: Codable, Equatable {
   let domains: [String]
   let domainMode: DomainMode
   let state: State
+  let endsAt: Date?
+  let pauseEndsAt: Date?
+  let breakEndsAt: Date?
   let updatedAt: Date
 
   init(
@@ -30,7 +33,8 @@ struct ActiveProfileSyncRecord: Codable, Equatable {
     domains: [String],
     domainMode: DomainMode,
     state: State,
-    updatedAt: Date
+    updatedAt: Date,
+    endsAt: Date? = nil, pauseEndsAt: Date? = nil, breakEndsAt: Date? = nil
   ) {
     self.profileId = profileId
     self.profileName = profileName
@@ -38,6 +42,9 @@ struct ActiveProfileSyncRecord: Codable, Equatable {
     self.domains = domains
     self.domainMode = domainMode
     self.state = state
+    self.endsAt = endsAt
+    self.pauseEndsAt = pauseEndsAt
+    self.breakEndsAt = breakEndsAt
     self.updatedAt = updatedAt
   }
 
@@ -49,6 +56,9 @@ struct ActiveProfileSyncRecord: Codable, Equatable {
     domains = try container.decodeIfPresent([String].self, forKey: .domains) ?? []
     domainMode = try container.decodeIfPresent(DomainMode.self, forKey: .domainMode) ?? .block
     state = try container.decode(State.self, forKey: .state)
+    endsAt = try container.decodeIfPresent(Date.self, forKey: .endsAt)
+    pauseEndsAt = try container.decodeIfPresent(Date.self, forKey: .pauseEndsAt)
+    breakEndsAt = try container.decodeIfPresent(Date.self, forKey: .breakEndsAt)
     updatedAt = try container.decode(Date.self, forKey: .updatedAt)
   }
 }
