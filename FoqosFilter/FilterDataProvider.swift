@@ -9,7 +9,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     category: "filter"
   )
   private let stateLock = NSLock()
-  private var activeWebFlows: [UUID: NEFilterSocketFlow] = [:]
+  private var activeWebFlows = TrackedWebFlows<NEFilterSocketFlow>()
   private var configurationObservation: NSKeyValueObservation?
   private var outboundBuffers: [UUID: Data] = [:]
   private var rules = FilterRules.disabled
@@ -47,15 +47,20 @@ final class FilterDataProvider: NEFilterDataProvider {
   }
 
   override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
-    let verdict = newFlowVerdict(for: flow, rules: currentRules)
+    let socketFlow = flow as? NEFilterSocketFlow
+    let isTrackedWebFlow = socketFlow.map(isWebFlow) ?? false
+    let hostname = hostname(for: flow)
+    stateLock.lock()
+    if let socketFlow, isTrackedWebFlow {
+      activeWebFlows.track(socketFlow, name: hostname, for: flow.identifier)
+    }
+    let rules = self.rules
+    stateLock.unlock()
 
-    if let socketFlow = flow as? NEFilterSocketFlow, isWebFlow(socketFlow) {
-      stateLock.lock()
-      activeWebFlows[flow.identifier] = socketFlow
-      stateLock.unlock()
+    let verdict = newFlowVerdict(for: flow, hostname: hostname, rules: rules)
+    if isTrackedWebFlow {
       verdict.shouldReport = true
     }
-
     return verdict
   }
 
@@ -65,7 +70,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     }
 
     stateLock.lock()
-    activeWebFlows.removeValue(forKey: identifier)
+    activeWebFlows.remove(identifier)
     outboundBuffers.removeValue(forKey: identifier)
     stateLock.unlock()
   }
@@ -75,18 +80,23 @@ final class FilterDataProvider: NEFilterDataProvider {
     readBytesStartOffset offset: Int,
     readBytes: Data
   ) -> NEFilterDataVerdict {
-    let rules = currentRules
-    guard rules.isEnabled else {
-      return .allow()
-    }
-
     guard let data = append(readBytes, at: offset, for: flow) else {
       return .allow()
     }
 
-    switch TLSClientHelloParser.parse(data) {
+    stateLock.lock()
+    let isEnabled = rules.isEnabled
+    stateLock.unlock()
+
+    switch WebRequestHostParser.parse(data, isEnabled: isEnabled) {
     case .hostname(let hostname):
-      removeBuffer(for: flow)
+      stateLock.lock()
+      outboundBuffers.removeValue(forKey: flow.identifier)
+      let rules = self.rules
+      if rules.isEnabled || data.first == 22 {
+        activeWebFlows.learn(hostname, for: flow.identifier)
+      }
+      stateLock.unlock()
       return dataVerdict(for: hostname, rules: rules)
 
     case .needMoreData(let byteCount):
@@ -108,16 +118,14 @@ final class FilterDataProvider: NEFilterDataProvider {
   }
 
   private func reloadRules() {
-    let updatedRules = configuredRules
-
     stateLock.lock()
-    let shouldResetFlows = updatedRules.isEnabled && updatedRules != rules
-    rules = updatedRules
-    let flowsToReset = shouldResetFlows ? Array(activeWebFlows.values) : []
+    let updatedRules = configuredRules
+    let flowsToReset = replaceRules(with: updatedRules)
+    let keptCount = activeWebFlows.count
     stateLock.unlock()
 
     logger.notice(
-      "Rules updated: enabled=\(updatedRules.isEnabled) domains=\(updatedRules.domains.count) reset_flows=\(flowsToReset.count)"
+      "Rules updated: enabled=\(updatedRules.isEnabled) domains=\(updatedRules.domains.count) reset_flows=\(flowsToReset.count) kept_flows=\(keptCount)"
     )
 
     for flow in flowsToReset {
@@ -125,12 +133,11 @@ final class FilterDataProvider: NEFilterDataProvider {
     }
   }
 
-  private var currentRules: FilterRules {
-    stateLock.lock()
-    defer {
-      stateLock.unlock()
-    }
-    return rules
+  // Caller holds stateLock while reading the effective rules and selecting flows.
+  private func replaceRules(with effective: FilterRules) -> [NEFilterSocketFlow] {
+    let previous = rules
+    rules = effective
+    return activeWebFlows.removeFlowsToClose(from: previous, to: effective)
   }
 
   private var configuredRules: FilterRules {
@@ -148,12 +155,9 @@ final class FilterDataProvider: NEFilterDataProvider {
 
   private func newFlowVerdict(
     for flow: NEFilterFlow,
+    hostname: String?,
     rules: FilterRules
   ) -> NEFilterNewFlowVerdict {
-    guard rules.isEnabled else {
-      return .allow()
-    }
-
     guard
       let socketFlow = flow as? NEFilterSocketFlow,
       let endpoint = socketFlow.remoteEndpoint as? NWHostEndpoint
@@ -161,14 +165,9 @@ final class FilterDataProvider: NEFilterDataProvider {
       guard let hostname = flow.url?.host else {
         return .allow()
       }
-      return rules.shouldBlock(hostname) ? loggedDrop(hostname) : .allow()
+      return WebFlowDecision.shouldBlock(hostname, rules: rules) ? loggedDrop(hostname) : .allow()
     }
 
-    guard endpoint.port == "80" || endpoint.port == "443" else {
-      return .allow()
-    }
-
-    let hostname = hostname(for: flow)
     switch WebFlowDecision.evaluate(
       hostname: hostname, port: endpoint.port, socketProtocol: socketFlow.socketProtocol,
       rules: rules
@@ -177,12 +176,12 @@ final class FilterDataProvider: NEFilterDataProvider {
       return .allow()
     case .drop:
       return loggedDrop(hostname)
-    case .inspectTLS:
+    case .inspectData:
       return .filterDataVerdict(
         withFilterInbound: false,
         peekInboundBytes: 0,
         filterOutbound: true,
-        peekOutboundBytes: TLSClientHelloParser.initialByteCount
+        peekOutboundBytes: TLSClientHelloParser.initialPeekByteCount(isEnabled: rules.isEnabled)
       )
     }
   }
@@ -191,11 +190,11 @@ final class FilterDataProvider: NEFilterDataProvider {
     for hostname: String,
     rules: FilterRules
   ) -> NEFilterDataVerdict {
-    guard rules.shouldBlock(hostname) else {
+    guard WebFlowDecision.shouldBlock(hostname, rules: rules) else {
       return .allow()
     }
 
-    logger.debug("Blocked TLS hostname: \(hostname, privacy: .private)")
+    logger.debug("Blocked request hostname: \(hostname, privacy: .private)")
     return .drop()
   }
 
@@ -241,7 +240,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     guard let endpoint = flow.remoteEndpoint as? NWHostEndpoint else {
       return false
     }
-    return endpoint.port == "80" || endpoint.port == "443"
+    return WebFlowDecision.webPorts.contains(endpoint.port)
   }
 
   private func hostname(for flow: NEFilterFlow) -> String? {
