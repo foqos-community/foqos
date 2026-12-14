@@ -4,6 +4,8 @@ import SwiftUI
 
 struct MacOnboardingView: View {
   @EnvironmentObject private var filterManager: FoqosFilterManager
+  @EnvironmentObject private var loginItemController: FoqosLoginItemController
+  @EnvironmentObject private var onboardingController: FoqosOnboardingWindowController
 
   let onComplete: () -> Void
   let onDismiss: () -> Void
@@ -47,6 +49,16 @@ struct MacOnboardingView: View {
           state: filterStepState,
           detail: filterStepDetail
         )
+
+        Divider()
+          .padding(.leading, 42)
+
+        SetupProgressRow(
+          title: "Open Foqos at login",
+          symbol: "power",
+          state: loginStepState,
+          detail: loginStepDetail
+        )
       }
       .frame(maxWidth: 390)
 
@@ -85,6 +97,7 @@ struct MacOnboardingView: View {
     .preferredColorScheme(.light)
     .onAppear {
       filterManager.refreshStatus()
+      loginItemController.refresh()
     }
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
@@ -150,6 +163,34 @@ struct MacOnboardingView: View {
     }
 
     return "Choose Allow in the macOS permission prompt to enable website blocking."
+  }
+
+  private var loginStepState: SetupProgressRow.State {
+    if loginItemController.status == .enabled {
+      return .complete
+    }
+    if loginItemController.status == .requiresApproval {
+      return .active
+    }
+    return filterManager.status == .enabled && !onboardingController.isCompleted
+      ? .active : .pending
+  }
+
+  private var loginStepDetail: String? {
+    switch loginItemController.status {
+    case .enabled:
+      return nil
+    case .requiresApproval:
+      return "Turn on Foqos for Mac in Login Items so it opens after a restart."
+    default:
+      if onboardingController.isCompleted || loginItemController.hasExplicitOptOut {
+        return "Change Open at Login from the Foqos menu."
+      }
+      guard filterManager.status == .enabled else {
+        return nil
+      }
+      return "Complete turns this on so Foqos receives iPhone updates after a restart."
+    }
   }
 
   private var isWorking: Bool {
@@ -265,7 +306,15 @@ private struct SetupProgressRow: View {
 }
 
 #Preview("Onboarding") {
+  let filterManager = FoqosFilterManager()
+  let loginItemController = FoqosLoginItemController()
+
   MacOnboardingView(onComplete: {}, onDismiss: {})
-    .environmentObject(FoqosFilterManager())
-    .frame(width: 520, height: 620)
+    .environmentObject(filterManager)
+    .environmentObject(loginItemController)
+    .environmentObject(
+      FoqosOnboardingWindowController(
+        filterManager: filterManager, loginItemController: loginItemController)
+    )
+    .frame(width: 520, height: 680)
 }
