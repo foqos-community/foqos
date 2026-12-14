@@ -7,6 +7,7 @@ struct FoqosMacApp: App {
 
   @StateObject private var controller: FoqosMacController
   @StateObject private var filterManager: FoqosFilterManager
+  @StateObject private var loginItemController: FoqosLoginItemController
   @StateObject private var onboardingController: FoqosOnboardingWindowController
   @StateObject private var updaterController: FoqosUpdaterController
 
@@ -20,13 +21,19 @@ struct FoqosMacApp: App {
       "app.launched", "Foqos Mac launched; local diagnostics are active.", fields: appFields)
     MacDiagnostics.shared.updateState("app", fields: appFields)
     let filterManager = FoqosFilterManager()
-    let onboardingController = FoqosOnboardingWindowController(filterManager: filterManager)
+    let loginItemController = FoqosLoginItemController()
+    let onboardingController = FoqosOnboardingWindowController(
+      filterManager: filterManager, loginItemController: loginItemController)
+    let controller = FoqosMacController(filterManager: filterManager)
     _filterManager = StateObject(wrappedValue: filterManager)
-    _controller = StateObject(wrappedValue: FoqosMacController(filterManager: filterManager))
+    _loginItemController = StateObject(wrappedValue: loginItemController)
+    _controller = StateObject(wrappedValue: controller)
     _onboardingController = StateObject(wrappedValue: onboardingController)
     _updaterController = StateObject(wrappedValue: FoqosUpdaterController())
     appDelegate.configure(
       filterManager: filterManager,
+      controller: controller,
+      loginItemController: loginItemController,
       onboardingController: onboardingController
     )
 
@@ -59,6 +66,7 @@ struct FoqosMacApp: App {
       MenuBarContentView()
         .environmentObject(controller)
         .environmentObject(filterManager)
+        .environmentObject(loginItemController)
         .environmentObject(onboardingController)
         .environmentObject(updaterController)
     } label: {

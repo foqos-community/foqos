@@ -13,7 +13,11 @@ final class ProfileSyncDiagnosticsTests: XCTestCase {
     XCTAssertEqual(fields["profileState"], "active")
     XCTAssertEqual(fields["domainCount"], "1")
     XCTAssertEqual(
-      Set(fields.keys), ["profileState", "domainMode", "domainCount", "recordUpdatedAt"])
+      Set(fields.keys),
+      [
+        "profileState", "domainMode", "domainCount", "recordUpdatedAt",
+        "endsAt", "pauseEndsAt", "breakEndsAt",
+      ])
     XCTAssertFalse(fields.values.contains("Secret profile"))
     XCTAssertFalse(fields.values.contains("private.example"))
   }

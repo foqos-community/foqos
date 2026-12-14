@@ -6,12 +6,22 @@ struct FilterRules: Codable, Equatable {
 
   let isEnabled: Bool
   let domains: [String]
+  let resumeAt: Date?
+  let scheduledEndsAt: Date?
 
-  init(isEnabled: Bool, domains: [String]) {
+  init(isEnabled: Bool, domains: [String], resumeAt: Date? = nil, scheduledEndsAt: Date? = nil) {
     let normalizedDomains = Self.normalize(domains)
 
     self.isEnabled = isEnabled && !normalizedDomains.isEmpty
     self.domains = normalizedDomains
+    self.resumeAt = resumeAt
+    self.scheduledEndsAt = scheduledEndsAt
+  }
+
+  func effective(at date: Date) -> FilterRules {
+    if let scheduledEndsAt, date >= scheduledEndsAt { return .disabled }
+    guard !isEnabled, let resumeAt, date >= resumeAt else { return self }
+    return FilterRules(isEnabled: true, domains: domains, scheduledEndsAt: scheduledEndsAt)
   }
 
   func shouldBlock(_ hostname: String) -> Bool {

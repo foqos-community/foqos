@@ -4,32 +4,41 @@ import Foundation
 @MainActor
 final class FoqosMacController: ObservableObject {
   @Published private(set) var syncedRecord: ActiveProfileSyncRecord?
+  private var schedules: ScheduleSyncRecord?
+
+  private func resolution(at date: Date = Date()) -> MacBlockingPolicy.Resolution {
+    MacBlockingPolicy.resolve(record: syncedRecord, schedules: schedules, at: date)
+  }
+
+  var effectiveRecord: ActiveProfileSyncRecord? { resolution().record }
+  var isMacScheduleActive: Bool { resolution().isMacScheduleActive }
 
   private let cloudStore = NSUbiquitousKeyValueStore.default
   private let filterManager: FoqosFilterManager
   private var cloudObserver: NSObjectProtocol?
   private var identityObserver: NSObjectProtocol?
+  private var wakeObserver: NSObjectProtocol?
+  private var clockObserver: NSObjectProtocol?
+  private var transitionTimer: Timer?
   private let diagnostics = MacDiagnostics.shared
 
-  var isBlocking: Bool {
-    guard syncedRecord?.state == .active, !isAllowModeActive else {
-      return false
-    }
-
-    return !activeDomains.isEmpty
+  private var blockingDecision: MacBlockingPolicy.Decision {
+    MacBlockingPolicy.decision(for: effectiveRecord)
   }
 
-  var activeDomains: [String] {
-    guard syncedRecord?.state == .active, !isAllowModeActive else {
-      return []
-    }
-
-    return FilterRules.normalize(syncedRecord?.domains ?? [])
+  var isLocked: Bool {
+    MacQuitPolicy.isLocked(effectiveState)
   }
 
-  var isAllowModeActive: Bool {
-    syncedRecord?.state == .active && syncedRecord?.domainMode == .allowOnly
+  var isBlocking: Bool { blockingDecision.rules.isEnabled }
+
+  var activeDomains: [String] { isBlocking ? blockingDecision.rules.domains : [] }
+
+  var effectiveState: ActiveProfileSyncRecord.State? {
+    MacBlockingPolicy.effectiveState(for: effectiveRecord)
   }
+
+  var isAllowModeActive: Bool { blockingDecision.reason == .allowModeUnsupportedOnMac }
 
   var isICloudAvailable: Bool {
     FileManager.default.ubiquityIdentityToken != nil
@@ -43,6 +52,9 @@ final class FoqosMacController: ObservableObject {
   }
 
   deinit {
+    transitionTimer?.invalidate()
+    if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+    if let clockObserver { NotificationCenter.default.removeObserver(clockObserver) }
     if let cloudObserver {
       NotificationCenter.default.removeObserver(cloudObserver)
     }
@@ -65,6 +77,33 @@ final class FoqosMacController: ObservableObject {
       level: accepted && isICloudAvailable ? .info : .warning, fields: fields
     )
 
+    if let scheduleData = cloudStore.data(forKey: ScheduleSyncRecord.storeKey) {
+      do {
+        let decoded = try JSONDecoder().decode(ScheduleSyncRecord.self, from: scheduleData)
+        if TimeZone(identifier: decoded.timeZoneIdentifier) == nil {
+          schedules = nil
+          diagnostics.record(
+            "schedule.decode_failed", "Schedule time zone is unknown.", level: .error)
+        } else {
+          schedules = decoded
+        }
+        if decoded.invalidEntryCount > 0 {
+          diagnostics.record(
+            "schedule.invalid_entries", "Invalid schedule entries were dropped.",
+            level: .warning, fields: ["count": String(decoded.invalidEntryCount)])
+        }
+      } catch {
+        schedules = nil
+        diagnostics.record(
+          "schedule.decode_failed", "The schedule record could not be decoded.", level: .error)
+      }
+    } else {
+      schedules = nil
+    }
+    refreshPhoneRecord(fields: fields, attemptID: attemptID)
+  }
+
+  private func refreshPhoneRecord(fields: [String: String], attemptID: String) {
     guard let data = cloudStore.data(forKey: ActiveProfileSyncRecord.storeKey) else {
       syncedRecord = nil
       diagnostics.record(
@@ -96,7 +135,7 @@ final class FoqosMacController: ObservableObject {
         .merging(["payloadBytes": String(data.count), "result": "decode_failed"]) { _, new in new }
       diagnostics.record(
         "sync.decode_failed",
-        "The cached profile could not be decoded. Blocking rules will be disabled.",
+        "The cached profile could not be decoded. Evaluating available schedules.",
         level: .error, fields: details
       )
       diagnostics.updateState("sync", fields: details)
@@ -105,13 +144,20 @@ final class FoqosMacController: ObservableObject {
   }
 
   func quit() {
-    diagnostics.record(
-      "app.quit_requested", "Submitting disabled rules before quitting; completion is not awaited.")
-    filterManager.setRules(.disabled)
     NSApplication.shared.terminate(nil)
   }
 
   private func startObserving() {
+    wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor in self?.applyCurrentRules(attemptID: UUID().uuidString) }
+    }
+    clockObserver = NotificationCenter.default.addObserver(
+      forName: NSNotification.Name.NSSystemClockDidChange, object: nil, queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor in self?.applyCurrentRules(attemptID: UUID().uuidString) }
+    }
     cloudObserver = NotificationCenter.default.addObserver(
       forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
       object: cloudStore,
@@ -146,33 +192,39 @@ final class FoqosMacController: ObservableObject {
   }
 
   private func applyCurrentRules(attemptID: String) {
-    let reason: String
-    if syncedRecord == nil {
-      reason = "no_readable_record"
-    } else if syncedRecord?.state != .active {
-      reason = "profile_not_active"
-    } else if isAllowModeActive {
-      reason = "allow_mode_unsupported_on_mac"
-    } else if activeDomains.isEmpty {
-      reason = "no_explicit_domains"
-    } else {
-      reason = "active_block_profile"
+    transitionTimer?.invalidate()
+    transitionTimer = nil
+    let now = Date()
+    let resolved = resolution(at: now)
+    let decision = MacBlockingPolicy.decision(for: resolved.record, at: now)
+    if let deadline = resolved.nextTransition {
+      let timer = Timer(fire: deadline, interval: 0, repeats: false) { [weak self] _ in
+        Task { @MainActor in self?.applyCurrentRules(attemptID: UUID().uuidString) }
+      }
+      transitionTimer = timer
+      RunLoop.main.add(timer, forMode: .common)
     }
+    diagnostics.record(
+      "schedule.decision", "Resolved phone and schedule state.",
+      fields: [
+        "source": resolved.isMacScheduleActive ? "mac_schedule" : "phone",
+        "profileID": resolved.record?.profileId?.uuidString ?? "none",
+        "start": resolved.isMacScheduleActive
+          ? String(resolved.record!.updatedAt.timeIntervalSince1970) : "none",
+        "end": resolved.record?.scheduledEndsAt.map { String($0.timeIntervalSince1970) } ?? "none",
+      ])
+    objectWillChange.send()
     let fields = [
-      "attemptID": attemptID, "reason": reason, "blockingRequested": String(isBlocking),
-      "domainCount": String(activeDomains.count),
+      "attemptID": attemptID, "reason": decision.reason.rawValue,
+      "blockingRequested": String(decision.rules.isEnabled),
+      "domainCount": String(decision.rules.domains.count),
     ]
     diagnostics.record(
       "sync.rules_selected",
       "Selected website rules from the cached profile; submitting them to the filter manager.",
-      level: isAllowModeActive ? .warning : .info, fields: fields
+      level: decision.reason == .allowModeUnsupportedOnMac ? .warning : .info, fields: fields
     )
     diagnostics.updateState("rules", fields: fields)
-    filterManager.setRules(
-      FilterRules(
-        isEnabled: isBlocking,
-        domains: activeDomains
-      ), attemptID: attemptID
-    )
+    filterManager.setRules(decision.rules, attemptID: attemptID)
   }
 }
