@@ -26,6 +26,10 @@ struct MenuBarContentView: View {
     .frame(width: 360)
     .onAppear {
       filterManager.refreshStatus()
+      filterManager.setStatusVisible(true)
+    }
+    .onDisappear {
+      filterManager.setStatusVisible(false)
     }
   }
 
@@ -168,7 +172,8 @@ struct MenuBarContentView: View {
   private var filterStatusSymbol: String {
     switch filterManager.status {
     case .enabled:
-      return "checkmark.circle.fill"
+      return filterManager.areRulesApplied
+        ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath.circle.fill"
     case .failed:
       return "xmark.circle.fill"
     case .activatingExtension, .configuringFilter:
@@ -191,7 +196,7 @@ struct MenuBarContentView: View {
     case .disabled:
       return "Website blocking is off"
     case .enabled:
-      return "Website blocking is ready"
+      return filterManager.areRulesApplied ? "Rules applied" : "Waiting for filter"
     case .failed:
       return "Website blocking error"
     case .notConfigured:
@@ -226,7 +231,7 @@ struct MenuBarContentView: View {
   private var filterStatusColor: Color {
     switch filterManager.status {
     case .enabled:
-      return .green
+      return filterManager.areRulesApplied ? .green : .orange
     case .failed:
       return .red
     case .activatingExtension, .configuringFilter:
