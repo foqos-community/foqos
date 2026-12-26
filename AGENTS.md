@@ -16,7 +16,7 @@ make clean
 ```
 
 ### Running Tests
-This project currently does not have unit tests.
+Run iOS unit tests with `make test`. Tests live in `foqosTests/`. Override `TEST_DESTINATION` if the default simulator is unavailable.
 
 ### Code Formatting
 The project uses swift-format to maintain consistent code style. Run format commands before committing:
