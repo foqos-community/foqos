@@ -3,13 +3,6 @@
 Copy a reply into a GitHub saved reply if useful. Replace bracketed placeholders with the specific
 answer or issue before posting. These are for manual triage, not automatic closure of possible bugs.
 
-## Covered by a support answer
-
-Thanks for checking in. This is covered by [answer title](ANSWER_URL).
-Foqos is maintained in my spare time, and I can't provide individual setup support, so I'm closing
-this as a support question. If you find different, reproducible behavior after following that answer,
-use the bug-report form and include the steps you tried and what happened.
-
 ## Duplicate or existing feature decision
 
 Thanks for the suggestion. This is already tracked or answered in #ISSUE_NUMBER, so I'm closing this
