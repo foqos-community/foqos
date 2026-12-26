@@ -28,6 +28,27 @@ final class WebFlowDecisionTests: XCTestCase {
     XCTAssertEqual(decision(nil, port: "80", protocol: IPPROTO_TCP), .allow)
   }
 
+  func testGivenDisabledRules_WhenEvaluatingFlows_ThenOnlyTCP443IsInspected() {
+    let paused = FilterRules(isEnabled: false, domains: ["blocked.example"])
+    for hostname in ["blocked.example", "allowed.example", nil] as [String?] {
+      XCTAssertEqual(
+        WebFlowDecision.evaluate(
+          hostname: hostname, port: "443", socketProtocol: IPPROTO_TCP, rules: paused),
+        .inspectTLS)
+      XCTAssertEqual(
+        WebFlowDecision.evaluate(
+          hostname: hostname, port: "443", socketProtocol: IPPROTO_UDP, rules: paused),
+        .allow)
+      XCTAssertEqual(
+        WebFlowDecision.evaluate(
+          hostname: hostname, port: "80", socketProtocol: IPPROTO_TCP, rules: paused),
+        .allow)
+    }
+    XCTAssertFalse(WebFlowDecision.shouldBlock("blocked.example", rules: paused))
+    XCTAssertTrue(WebFlowDecision.shouldBlock("blocked.example", rules: rules))
+    XCTAssertFalse(WebFlowDecision.shouldBlock("allowed.example", rules: rules))
+  }
+
   private func decision(_ hostname: String?, port: String, protocol socketProtocol: Int32)
     -> WebFlowDecision
   {
