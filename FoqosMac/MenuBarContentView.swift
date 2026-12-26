@@ -145,7 +145,7 @@ struct MenuBarContentView: View {
       return "\(controller.syncedRecord?.profileName ?? "Foqos") is active"
     }
 
-    switch controller.syncedRecord?.state {
+    switch controller.effectiveState {
     case .active:
       return "Profile has no explicit website rules"
     case .breakActive:
