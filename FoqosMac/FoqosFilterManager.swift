@@ -48,7 +48,7 @@ final class FoqosFilterManager: NSObject, ObservableObject {
     }
   }
 
-  private let diagnostics = MacDiagnostics.shared
+  private let diagnostics: MacDiagnostics
   private var configurationObserver: NSObjectProtocol?
   private var activationRequest: OSSystemExtensionRequest?
   private var inspectionRequest: OSSystemExtensionRequest?
@@ -56,10 +56,13 @@ final class FoqosFilterManager: NSObject, ObservableObject {
   private var latestRules: FilterRules?
   private var latestRulesAttemptID: String?
   private var isSavingRules = false
+  private var settledRules: FilterRules?
+  private var quitCompletion: ((Bool) -> Void)?
   private var activationID: String?
   private var inspectionID: String?
 
   #if DEBUG
+    private var fixtureSave: ((FilterRules, @escaping (Error?) -> Void) -> Void)?
     private var developmentResetCompletion: ((Result<Bool, Error>) -> Void)?
     private var developmentResetRequest: OSSystemExtensionRequest?
   #endif
@@ -91,6 +94,7 @@ final class FoqosFilterManager: NSObject, ObservableObject {
   }
 
   override init() {
+    diagnostics = .shared
     super.init()
     configurationObserver = NotificationCenter.default.addObserver(
       forName: .NEFilterConfigurationDidChange,
@@ -104,6 +108,17 @@ final class FoqosFilterManager: NSObject, ObservableObject {
     }
     inspectBundledExtension()
   }
+
+  #if DEBUG
+    init(
+      diagnostics: MacDiagnostics,
+      fixtureSave: @escaping (FilterRules, @escaping (Error?) -> Void) -> Void
+    ) {
+      self.diagnostics = diagnostics
+      self.fixtureSave = fixtureSave
+      super.init()
+    }
+  #endif
 
   deinit {
     if let configurationObserver {
@@ -232,6 +247,18 @@ final class FoqosFilterManager: NSObject, ObservableObject {
     latestRules = rules
     latestRulesAttemptID = attemptID
     saveLatestRulesIfNeeded()
+  }
+
+  // Returns true when AppKit must wait for the outstanding preference save.
+  func prepareToQuit(isSystemQuit: Bool, completion: @escaping (Bool) -> Void) -> Bool {
+    if !isSavingRules && (isSystemQuit || latestRules == settledRules) {
+      return false
+    }
+    quitCompletion = completion
+    if !isSavingRules {
+      saveLatestRulesIfNeeded()
+    }
+    return true
   }
 
   #if DEBUG
@@ -374,6 +401,15 @@ final class FoqosFilterManager: NSObject, ObservableObject {
       "filter.rules_save_requested", "Loading preferences before saving the desired rules.",
       fields: fields)
 
+    #if DEBUG
+      if let fixtureSave {
+        fixtureSave(rules) { [weak self] error in
+          self?.finishSavingRules(rules, error: error)
+        }
+        return
+      }
+    #endif
+
     let manager = NEFilterManager.shared()
     manager.loadFromPreferences { [weak self] error in
       DispatchQueue.main.async {
@@ -421,9 +457,13 @@ final class FoqosFilterManager: NSObject, ObservableObject {
     }
 
     isSavingRules = false
+    settledRules = error == nil ? savedRules : nil
 
     if latestRules != savedRules {
       saveLatestRulesIfNeeded()
+    } else if let completion = quitCompletion {
+      quitCompletion = nil
+      completion(error == nil)
     }
   }
 

@@ -11,6 +11,10 @@ final class FoqosMacController: ObservableObject {
   private var identityObserver: NSObjectProtocol?
   private let diagnostics = MacDiagnostics.shared
 
+  var isLocked: Bool {
+    MacQuitPolicy.isLocked(syncedRecord?.state)
+  }
+
   var isBlocking: Bool {
     guard syncedRecord?.state == .active, !isAllowModeActive else {
       return false
@@ -105,9 +109,6 @@ final class FoqosMacController: ObservableObject {
   }
 
   func quit() {
-    diagnostics.record(
-      "app.quit_requested", "Submitting disabled rules before quitting; completion is not awaited.")
-    filterManager.setRules(.disabled)
     NSApplication.shared.terminate(nil)
   }
 
