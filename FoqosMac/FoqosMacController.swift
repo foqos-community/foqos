@@ -11,25 +11,15 @@ final class FoqosMacController: ObservableObject {
   private var identityObserver: NSObjectProtocol?
   private let diagnostics = MacDiagnostics.shared
 
-  var isBlocking: Bool {
-    guard syncedRecord?.state == .active, !isAllowModeActive else {
-      return false
-    }
-
-    return !activeDomains.isEmpty
+  private var blockingDecision: MacBlockingPolicy.Decision {
+    MacBlockingPolicy.decision(for: syncedRecord)
   }
 
-  var activeDomains: [String] {
-    guard syncedRecord?.state == .active, !isAllowModeActive else {
-      return []
-    }
+  var isBlocking: Bool { blockingDecision.rules.isEnabled }
 
-    return FilterRules.normalize(syncedRecord?.domains ?? [])
-  }
+  var activeDomains: [String] { blockingDecision.rules.domains }
 
-  var isAllowModeActive: Bool {
-    syncedRecord?.state == .active && syncedRecord?.domainMode == .allowOnly
-  }
+  var isAllowModeActive: Bool { blockingDecision.reason == .allowModeUnsupportedOnMac }
 
   var isICloudAvailable: Bool {
     FileManager.default.ubiquityIdentityToken != nil
@@ -146,33 +136,18 @@ final class FoqosMacController: ObservableObject {
   }
 
   private func applyCurrentRules(attemptID: String) {
-    let reason: String
-    if syncedRecord == nil {
-      reason = "no_readable_record"
-    } else if syncedRecord?.state != .active {
-      reason = "profile_not_active"
-    } else if isAllowModeActive {
-      reason = "allow_mode_unsupported_on_mac"
-    } else if activeDomains.isEmpty {
-      reason = "no_explicit_domains"
-    } else {
-      reason = "active_block_profile"
-    }
+    let decision = blockingDecision
     let fields = [
-      "attemptID": attemptID, "reason": reason, "blockingRequested": String(isBlocking),
-      "domainCount": String(activeDomains.count),
+      "attemptID": attemptID, "reason": decision.reason.rawValue,
+      "blockingRequested": String(decision.rules.isEnabled),
+      "domainCount": String(decision.rules.domains.count),
     ]
     diagnostics.record(
       "sync.rules_selected",
       "Selected website rules from the cached profile; submitting them to the filter manager.",
-      level: isAllowModeActive ? .warning : .info, fields: fields
+      level: decision.reason == .allowModeUnsupportedOnMac ? .warning : .info, fields: fields
     )
     diagnostics.updateState("rules", fields: fields)
-    filterManager.setRules(
-      FilterRules(
-        isEnabled: isBlocking,
-        domains: activeDomains
-      ), attemptID: attemptID
-    )
+    filterManager.setRules(decision.rules, attemptID: attemptID)
   }
 }
