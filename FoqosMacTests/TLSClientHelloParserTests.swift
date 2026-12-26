@@ -58,7 +58,7 @@ final class TLSClientHelloParserTests: XCTestCase {
     let rules = FilterRules(isEnabled: true, domains: ["reddit.com"])
     let decision = WebFlowDecision.evaluate(
       hostname: "reddit.map.fastly.net", port: "443", socketProtocol: IPPROTO_TCP, rules: rules)
-    XCTAssertEqual(decision, .inspectTLS)
+    XCTAssertEqual(decision, .inspectData)
 
     for (serverName, shouldBlock) in [("www.reddit.com", true), ("example.com", false)] {
       let hello = try captureClientHello(serverName: serverName, version: .TLSv13)
@@ -67,6 +67,42 @@ final class TLSClientHelloParserTests: XCTestCase {
         continue
       }
       XCTAssertEqual(rules.shouldBlock(hostname), shouldBlock, serverName)
+    }
+  }
+
+  func testGivenDisabledRules_WhenTLSCallbacksLearnSNI_ThenActivationClosesOnlyBlockedFlow() throws
+  {
+    let paused = FilterRules(isEnabled: false, domains: ["blocked.example"])
+    let enabled = FilterRules(isEnabled: true, domains: ["blocked.example"])
+    for port in ["443", "8443"] {
+      var flows = TrackedWebFlows<String>()
+      let id = UUID()
+      let decision = WebFlowDecision.evaluate(
+        hostname: "cdn.example", port: port, socketProtocol: IPPROTO_TCP, rules: paused)
+      XCTAssertEqual(decision, .inspectData)
+      flows.track("blocked", name: "cdn.example", for: id)
+      flows.track("unrelated", name: "unrelated.example", for: UUID())
+      let hello = try captureClientHello(serverName: "www.blocked.example", version: .TLSv13)
+      var buffer = Data()
+      let splits = [1, min(5, hello.count), hello.count]
+      for (start, end) in zip([0] + splits.dropLast(), splits) {
+        buffer.append(hello[start..<end])
+        if end < hello.count {
+          guard case .needMoreData = WebRequestHostParser.parse(buffer, isEnabled: false) else {
+            XCTFail("Expected an incomplete ClientHello")
+            continue
+          }
+        }
+      }
+      guard case .hostname(let hostname) = WebRequestHostParser.parse(buffer, isEnabled: false)
+      else {
+        XCTFail("Missing TLS server name on port \(port)")
+        continue
+      }
+      flows.learn(hostname, for: id)
+      XCTAssertFalse(WebFlowDecision.shouldBlock(hostname, rules: paused))
+      XCTAssertEqual(flows.removeFlowsToClose(from: paused, to: enabled), ["blocked"])
+      XCTAssertEqual(flows.count, 1)
     }
   }
 
@@ -86,6 +122,25 @@ final class TLSClientHelloParserTests: XCTestCase {
       }
 
       XCTAssertGreaterThan(requiredByteCount, byteCount)
+    }
+  }
+
+  func testGivenShortPrefixes_WhenInspecting_ThenRejectsNonTLSAndWaitsForPlausibleTLS() {
+    XCTAssertEqual(TLSClientHelloParser.initialPeekByteCount(isEnabled: false), 1)
+    XCTAssertEqual(TLSClientHelloParser.initialPeekByteCount(isEnabled: true), 5)
+    for count in 1...4 {
+      guard case .notClientHello = TLSClientHelloParser.parse(Data("GET ".utf8.prefix(count)))
+      else {
+        XCTFail("Expected a non-TLS prefix of length \(count) to be rejected")
+        continue
+      }
+    }
+    for data in [Data(), Data([22]), Data([22, 3, 3, 0])] {
+      guard case .needMoreData(let count) = TLSClientHelloParser.parse(data) else {
+        XCTFail("Expected an incomplete TLS prefix to wait for more data")
+        continue
+      }
+      XCTAssertEqual(count, 5)
     }
   }
 
