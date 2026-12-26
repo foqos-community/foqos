@@ -43,6 +43,23 @@
 		F0F100052FD0000100000001 /* ActiveProfileSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A300022F80000300000001 /* ActiveProfileSyncRecord.swift */; };
 		F0F200012FD0000200000001 /* ActiveProfileSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A300022F80000300000001 /* ActiveProfileSyncRecord.swift */; };
 		F0F200022FD0000200000001 /* FilterRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A300012F80000300000001 /* FilterRules.swift */; };
+		F0AA00000000000000000201 /* SwiftPublicSuffixList in Frameworks */ = {isa = PBXBuildFile; productRef = F0AA00000000000000000101 /* SwiftPublicSuffixList */; };
+		F0AA00000000000000000202 /* SwiftPublicSuffixList in Frameworks */ = {isa = PBXBuildFile; productRef = F0AA00000000000000000102 /* SwiftPublicSuffixList */; };
+		F0AA00000000000000000203 /* SwiftPublicSuffixList in Frameworks */ = {isa = PBXBuildFile; productRef = F0AA00000000000000000103 /* SwiftPublicSuffixList */; };
+		F0AA00000000000000000204 /* SwiftPublicSuffixList in Frameworks */ = {isa = PBXBuildFile; productRef = F0AA00000000000000000104 /* SwiftPublicSuffixList */; };
+		F0AA00000000000000000205 /* SwiftPublicSuffixList in Frameworks */ = {isa = PBXBuildFile; productRef = F0AA00000000000000000105 /* SwiftPublicSuffixList */; };
+		F0AA00000000000000000041 /* Zone-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000301 /* Zone-LICENSE.txt */; };
+		F0AA00000000000000000042 /* SwiftPublicSuffixList-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000302 /* SwiftPublicSuffixList-LICENSE.txt */; };
+		F0AA00000000000000000043 /* PublicSuffixList-MPL-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000303 /* PublicSuffixList-MPL-2.0.txt */; };
+		F0AA00000000000000000051 /* Zone-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000301 /* Zone-LICENSE.txt */; };
+		F0AA00000000000000000052 /* SwiftPublicSuffixList-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000302 /* SwiftPublicSuffixList-LICENSE.txt */; };
+		F0AA00000000000000000053 /* PublicSuffixList-MPL-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000303 /* PublicSuffixList-MPL-2.0.txt */; };
+		F0AA00000000000000000061 /* Zone-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000301 /* Zone-LICENSE.txt */; };
+		F0AA00000000000000000062 /* SwiftPublicSuffixList-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000302 /* SwiftPublicSuffixList-LICENSE.txt */; };
+		F0AA00000000000000000063 /* PublicSuffixList-MPL-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000303 /* PublicSuffixList-MPL-2.0.txt */; };
+		F0AA00000000000000000071 /* Zone-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000301 /* Zone-LICENSE.txt */; };
+		F0AA00000000000000000072 /* SwiftPublicSuffixList-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000302 /* SwiftPublicSuffixList-LICENSE.txt */; };
+		F0AA00000000000000000073 /* PublicSuffixList-MPL-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0AA00000000000000000303 /* PublicSuffixList-MPL-2.0.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -156,6 +173,9 @@
 		F0E100032FC0000100000001 /* FilterExtensionBundleLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterExtensionBundleLocator.swift; sourceTree = "<group>"; };
 		F0F100022FD0000100000001 /* FoqosMac/MacDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/MacDiagnostics.swift; sourceTree = SOURCE_ROOT; };
 		F0F100042FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/ProfileSyncDiagnostics.swift; sourceTree = SOURCE_ROOT; };
+		F0AA00000000000000000301 /* Zone-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Zone-LICENSE.txt"; sourceTree = "<group>"; };
+		F0AA00000000000000000302 /* SwiftPublicSuffixList-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "SwiftPublicSuffixList-LICENSE.txt"; sourceTree = "<group>"; };
+		F0AA00000000000000000303 /* PublicSuffixList-MPL-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "PublicSuffixList-MPL-2.0.txt"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -391,6 +411,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0AA00000000000000000201 /* SwiftPublicSuffixList in Frameworks */,
 				8017130B2DE6C78C00B77FE1 /* DeviceActivity.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -399,6 +420,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0AA00000000000000000202 /* SwiftPublicSuffixList in Frameworks */,
 				80F674AB2D6185510056977F /* CodeScanner in Frameworks */,
 				803989B32CCC06D600E87F57 /* StoreKit.framework in Frameworks */,
 			);
@@ -448,6 +470,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0AA00000000000000000203 /* SwiftPublicSuffixList in Frameworks */,
 				F0A200122F80000200000001 /* SystemExtensions.framework in Frameworks */,
 				F0A200052F80000200000001 /* NetworkExtension.framework in Frameworks */,
 				F0B100012F90000100000001 /* Sparkle in Frameworks */,
@@ -458,6 +481,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0AA00000000000000000204 /* SwiftPublicSuffixList in Frameworks */,
 				F0A200062F80000200000001 /* NetworkExtension.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -466,6 +490,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0AA00000000000000000205 /* SwiftPublicSuffixList in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -538,6 +563,9 @@
 		F0A300032F80000300000001 /* FoqosShared */ = {
 			isa = PBXGroup;
 			children = (
+				F0AA00000000000000000301 /* Zone-LICENSE.txt */,
+				F0AA00000000000000000302 /* SwiftPublicSuffixList-LICENSE.txt */,
+				F0AA00000000000000000303 /* PublicSuffixList-MPL-2.0.txt */,
 				F0E100032FC0000100000001 /* FilterExtensionBundleLocator.swift */,
 				F0D100032FB0000100000001 /* FilterExtensionVersionPolicy.swift */,
 				F0A300012F80000300000001 /* FilterRules.swift */,
@@ -577,6 +605,7 @@
 			);
 			name = FoqosDeviceMonitor;
 			packageProductDependencies = (
+				F0AA00000000000000000101 /* SwiftPublicSuffixList */,
 			);
 			productName = FoqosDeviceMonitor;
 			productReference = 8017130A2DE6C78C00B77FE1 /* FoqosDeviceMonitor.appex */;
@@ -604,6 +633,7 @@
 			);
 			name = foqos;
 			packageProductDependencies = (
+				F0AA00000000000000000102 /* SwiftPublicSuffixList */,
 				80F674AA2D6185510056977F /* CodeScanner */,
 			);
 			productName = foqos;
@@ -738,6 +768,7 @@
 			);
 			name = "Foqos Mac";
 			packageProductDependencies = (
+				F0AA00000000000000000103 /* SwiftPublicSuffixList */,
 				F0B100032F90000100000001 /* Sparkle */,
 			);
 			productName = "Foqos for Mac";
@@ -761,6 +792,7 @@
 			);
 			name = FoqosFilter;
 			packageProductDependencies = (
+				F0AA00000000000000000104 /* SwiftPublicSuffixList */,
 			);
 			productName = dev.ambitionsoftware.foqos.mac.filter;
 			productReference = F0A200022F80000200000001 /* dev.ambitionsoftware.foqos.mac.filter.systemextension */;
@@ -783,6 +815,7 @@
 			);
 			name = FoqosMacTests;
 			packageProductDependencies = (
+				F0AA00000000000000000105 /* SwiftPublicSuffixList */,
 			);
 			productName = FoqosMacTests;
 			productReference = F0C100032FA0000100000001 /* FoqosMacTests.xctest */;
@@ -842,6 +875,7 @@
 			mainGroup = 801B208C2CB363A10073E9E2;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				F0AA00000000000000000001 /* XCRemoteSwiftPackageReference "SwiftPublicSuffixList" */,
 				8021D2462D61837E00A92114 /* XCRemoteSwiftPackageReference "CodeScanner" */,
 				F0B100022F90000100000001 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
@@ -869,6 +903,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0AA00000000000000000041 /* Zone-LICENSE.txt in Resources */,
+				F0AA00000000000000000042 /* SwiftPublicSuffixList-LICENSE.txt in Resources */,
+				F0AA00000000000000000043 /* PublicSuffixList-MPL-2.0.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -876,6 +913,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0AA00000000000000000051 /* Zone-LICENSE.txt in Resources */,
+				F0AA00000000000000000052 /* SwiftPublicSuffixList-LICENSE.txt in Resources */,
+				F0AA00000000000000000053 /* PublicSuffixList-MPL-2.0.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -918,6 +958,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0AA00000000000000000061 /* Zone-LICENSE.txt in Resources */,
+				F0AA00000000000000000062 /* SwiftPublicSuffixList-LICENSE.txt in Resources */,
+				F0AA00000000000000000063 /* PublicSuffixList-MPL-2.0.txt in Resources */,
 				F0A400022F80000400000001 /* Assets.xcassets in Resources */,
 				F0A400042F80000400000001 /* foqos-icon.icon in Resources */,
 			);
@@ -927,6 +970,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0AA00000000000000000071 /* Zone-LICENSE.txt in Resources */,
+				F0AA00000000000000000072 /* SwiftPublicSuffixList-LICENSE.txt in Resources */,
+				F0AA00000000000000000073 /* PublicSuffixList-MPL-2.0.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1898,6 +1944,14 @@
 				minimumVersion = 2.9.5;
 			};
 		};
+		F0AA00000000000000000001 /* XCRemoteSwiftPackageReference "SwiftPublicSuffixList" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ekscrypto/SwiftPublicSuffixList";
+			requirement = {
+				kind = exactVersion;
+				version = 3.1.67;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1910,6 +1964,31 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F0B100022F90000100000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
+		};
+		F0AA00000000000000000101 /* SwiftPublicSuffixList */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F0AA00000000000000000001 /* XCRemoteSwiftPackageReference "SwiftPublicSuffixList" */;
+			productName = SwiftPublicSuffixList;
+		};
+		F0AA00000000000000000102 /* SwiftPublicSuffixList */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F0AA00000000000000000001 /* XCRemoteSwiftPackageReference "SwiftPublicSuffixList" */;
+			productName = SwiftPublicSuffixList;
+		};
+		F0AA00000000000000000103 /* SwiftPublicSuffixList */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F0AA00000000000000000001 /* XCRemoteSwiftPackageReference "SwiftPublicSuffixList" */;
+			productName = SwiftPublicSuffixList;
+		};
+		F0AA00000000000000000104 /* SwiftPublicSuffixList */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F0AA00000000000000000001 /* XCRemoteSwiftPackageReference "SwiftPublicSuffixList" */;
+			productName = SwiftPublicSuffixList;
+		};
+		F0AA00000000000000000105 /* SwiftPublicSuffixList */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F0AA00000000000000000001 /* XCRemoteSwiftPackageReference "SwiftPublicSuffixList" */;
+			productName = SwiftPublicSuffixList;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

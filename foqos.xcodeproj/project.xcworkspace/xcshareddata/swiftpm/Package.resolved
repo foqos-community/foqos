@@ -1,5 +1,5 @@
 {
-  "originHash" : "6eeec11c4d2d5ecbddca5d8f717b5dca665dc15d537f7cdd424cacbfc7881087",
+  "originHash" : "f709e9507b7ffbc0c7e1cd6991334ed35ecdf1d50330646fc689c2c395f094ee",
   "pins" : [
     {
       "identity" : "codescanner",
@@ -17,6 +17,15 @@
       "state" : {
         "revision" : "79bc9e872948e47877e76f194cb0c8e0412b0b90",
         "version" : "2.9.5"
+      }
+    },
+    {
+      "identity" : "swiftpublicsuffixlist",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ekscrypto/SwiftPublicSuffixList",
+      "state" : {
+        "revision" : "896f0c3087496f72f23c9fd0c6b9822c47136fe2",
+        "version" : "3.1.67"
       }
     }
   ],
