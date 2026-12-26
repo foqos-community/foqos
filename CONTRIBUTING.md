@@ -1,7 +1,5 @@
 # Contributing to Foqos
 
-For setup help or troubleshooting, start with [SUPPORT.md](SUPPORT.md).
-
 ## Before opening an issue or pull request
 
 - Search open and closed issues and pull requests. Add useful new evidence to an existing report

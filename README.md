@@ -7,19 +7,17 @@
 <h1 align="center"><a href="https://apps.apple.com/ca/app/foqos/id6736793117">Foqos</a></h1>
 
 <p align="center">
-  <strong>Free, open-source iPhone app blocker with NFC and QR code unlocking.</strong>
+  <strong>Open-source iPhone app blocker with NFC and QR code unlocking.</strong>
 </p>
 
 <p align="center">
-  Foqos is a privacy-first iOS app blocker that uses Apple's Screen Time API to block distracting apps and websites. Start a focus session manually, with an NFC tag, with a QR code or barcode, with a timer, or with temporary access rules. It is built as a free and open-source alternative to Brick, Unpluq, Blok, Opal, and other paid app blockers for iPhone.
+  The open-source version of Foqos in this repository uses Apple's Screen Time API to block distracting apps and websites. Start a focus session manually, with an NFC tag, with a QR code or barcode, with a timer, or with temporary access rules.
 </p>
 
 <p align="center">
   <a href="https://www.foqos.app/">Website</a> |
-  <a href="https://www.foqos.app/support.html">Help Center</a> |
   <a href="https://apps.apple.com/ca/app/foqos/id6736793117">App Store</a> |
-  <a href="https://github.com/awaseem/foqos/releases">Releases</a> |
-  <a href="https://coff.ee/ambitionsoftware">Support the project</a>
+  <a href="https://github.com/awaseem/foqos/releases">Releases</a>
 </p>
 
 ---
@@ -28,13 +26,7 @@
 
 Foqos helps you put friction between yourself and the apps or websites you want to avoid. You create blocking profiles for work, study, bedtime, or any other routine, choose the apps and domains to block, then decide how that profile starts and stops.
 
-Unlike hardware-first blockers, Foqos works with cheap NFC tags, printable QR codes, barcodes, iOS Shortcuts, and in-app controls. Your data stays on your device. There is no account requirement, no tracking, no ads, and no subscription.
-
-## Free Alternative to Brick, Unpluq, Blok, and Opal
-
-Foqos is built for people who want physical app blocking on iPhone without buying a dedicated device or paying for a subscription. It covers the core workflows people often look for in a Brick alternative, Unpluq alternative, Blok alternative, or Opal alternative: app blocking, website blocking, NFC unlocks, QR code unlocks, timed focus sessions, and local privacy.
-
-Foqos is not affiliated with Brick, Unpluq, Blok, or Opal.
+Unlike hardware-first blockers, Foqos works with cheap NFC tags, printable QR codes, barcodes, iOS Shortcuts, and in-app controls. Your data stays on your device. There is no account requirement, no tracking, and no ads.
 
 ## Features
 
@@ -309,35 +301,6 @@ Before opening a pull request:
 4. Run `make build` or `make check` when your local signing setup allows it.
 5. Open a pull request with a clear description of the change.
 
-## Issues and Support
-
-Foqos has grown to 100,000+ users, and hundreds of daily messages have made individual support
-unsustainable. Read [Ali's personal note on why support is changing](SUPPORT.md#why-support-is-changing).
-
-Start with the searchable [Help Center](https://www.foqos.app/support.html) for setup questions,
-troubleshooting, existing features, and known limitations. Then search
-[open and closed issues](https://github.com/awaseem/foqos/issues?q=is%3Aissue) for previous discussions.
-
-Foqos is maintained in spare time, and individual setup support is not available. GitHub Issues
-tracks reproducible bugs and new feature proposals. Support questions and duplicates may be closed
-with a link to the relevant answer; a response or fix is not guaranteed.
-
-If a problem is not covered, use the [bug-report form](https://github.com/awaseem/foqos/issues/new?template=01-bug-report.yml).
-For a new capability, use the [feature-request form](https://github.com/awaseem/foqos/issues/new?template=02-feature-request.yml)
-and explain why existing strategies do not meet your needs. See [SUPPORT.md](SUPPORT.md) for details.
-
-When reporting a bug, include:
-
-- iOS or macOS version (both for Mac sync problems)
-- Device model
-- Foqos version
-- The support answer you tried and what happened
-- Steps to reproduce
-- Expected behavior
-- Actual behavior
-- Screenshots or screen recordings when useful
-- Relevant debug output from Settings -> Help -> Debug Mode, with private details removed
-
 ## License
 
 Foqos is released under the MIT License. See [LICENSE](LICENSE) for details.
@@ -345,11 +308,9 @@ Foqos is released under the MIT License. See [LICENSE](LICENSE) for details.
 ## Links
 
 - [Website](https://www.foqos.app/)
-- [Help Center](https://www.foqos.app/support.html)
 - [App Store](https://apps.apple.com/ca/app/foqos/id6736793117)
 - [GitHub Issues](https://github.com/awaseem/foqos/issues)
 - [Releases](https://github.com/awaseem/foqos/releases)
-- [Support the Project](https://coff.ee/ambitionsoftware)
 
 ---
 
