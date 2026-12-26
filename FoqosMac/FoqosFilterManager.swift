@@ -56,6 +56,8 @@ final class FoqosFilterManager: NSObject, ObservableObject {
   private var latestRules: FilterRules?
   private var latestRulesAttemptID: String?
   private var isSavingRules = false
+  private var settledRules: FilterRules?
+  private var quitCompletion: ((Bool) -> Void)?
   private var activationID: String?
   private var inspectionID: String?
 
@@ -232,6 +234,20 @@ final class FoqosFilterManager: NSObject, ObservableObject {
     latestRules = rules
     latestRulesAttemptID = attemptID
     saveLatestRulesIfNeeded()
+  }
+
+  // Returns true when AppKit must wait for the outstanding preference save.
+  func prepareToQuit(completion: @escaping (Bool) -> Void) -> Bool {
+    if !isSavingRules && latestRules == .disabled && settledRules == .disabled {
+      return false
+    }
+    quitCompletion = completion
+    if latestRules != .disabled {
+      setRules(.disabled)
+    } else if !isSavingRules {
+      saveLatestRulesIfNeeded()
+    }
+    return true
   }
 
   #if DEBUG
@@ -421,9 +437,13 @@ final class FoqosFilterManager: NSObject, ObservableObject {
     }
 
     isSavingRules = false
+    settledRules = error == nil ? savedRules : nil
 
     if latestRules != savedRules {
       saveLatestRulesIfNeeded()
+    } else if let completion = quitCompletion {
+      quitCompletion = nil
+      completion(error == nil && savedRules == .disabled)
     }
   }
 

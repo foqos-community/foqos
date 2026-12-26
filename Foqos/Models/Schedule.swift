@@ -1,5 +1,35 @@
 import Foundation
 
+enum ScheduleDateMath {
+  static func eligibleStartThreshold(updatedAt: Date, profileCreatedAt: Date, registeredAt: Date?)
+    -> Date
+  {
+    let cooldown = max(updatedAt, profileCreatedAt).addingTimeInterval(15 * 60)
+    let strictlyAfterCooldown = Date(
+      timeIntervalSinceReferenceDate: cooldown.timeIntervalSinceReferenceDate.nextUp)
+    return max(strictlyAfterCooldown, registeredAt ?? .distantPast)
+  }
+
+  static func isEligible(_ start: Date, threshold: Date) -> Bool {
+    start >= threshold
+  }
+
+  static func endDate(
+    for start: Date, startHour: Int, startMinute: Int, endHour: Int, endMinute: Int,
+    calendar: Calendar
+  ) -> Date? {
+    let startMinutes = startHour * 60 + startMinute
+    let endMinutes = endHour * 60 + endMinute
+    let sessionMinutes =
+      calendar.component(.hour, from: start) * 60
+      + calendar.component(.minute, from: start)
+    let endsTomorrow = endMinutes <= startMinutes && sessionMinutes >= startMinutes
+    guard let endDay = calendar.date(byAdding: .day, value: endsTomorrow ? 1 : 0, to: start)
+    else { return nil }
+    return calendar.date(bySettingHour: endHour, minute: endMinute, second: 0, of: endDay)
+  }
+}
+
 enum Weekday: Int, CaseIterable, Codable, Equatable {
   case sunday = 1
   case monday
@@ -68,8 +98,10 @@ struct BlockedProfileSchedule: Codable, Equatable {
   func isEligibleStart(_ start: Date, profileCreatedAt: Date, calendar: Calendar = .current) -> Bool
   {
     isTodayScheduled(now: start, calendar: calendar)
-      && start.timeIntervalSince(max(updatedAt, profileCreatedAt)) > 15 * 60
-      && start >= (registeredAt ?? .distantPast)
+      && ScheduleDateMath.isEligible(
+        start,
+        threshold: ScheduleDateMath.eligibleStartThreshold(
+          updatedAt: updatedAt, profileCreatedAt: profileCreatedAt, registeredAt: registeredAt))
   }
 
   func startForWarning(at now: Date, profileCreatedAt: Date, calendar: Calendar = .current) -> Date?
@@ -99,15 +131,9 @@ struct BlockedProfileSchedule: Codable, Equatable {
   }
 
   func endDate(forSessionStartingAt start: Date, calendar: Calendar = .current) -> Date? {
-    let startMinutes = startHour * 60 + startMinute
-    let endMinutes = endHour * 60 + endMinute
-    let sessionMinutes =
-      calendar.component(.hour, from: start) * 60
-      + calendar.component(.minute, from: start)
-    let endsTomorrow = endMinutes <= startMinutes && sessionMinutes >= startMinutes
-    guard let endDay = calendar.date(byAdding: .day, value: endsTomorrow ? 1 : 0, to: start)
-    else { return nil }
-    return calendar.date(bySettingHour: endHour, minute: endMinute, second: 0, of: endDay)
+    ScheduleDateMath.endDate(
+      for: start, startHour: startHour, startMinute: startMinute, endHour: endHour,
+      endMinute: endMinute, calendar: calendar)
   }
 
   var summaryText: String {

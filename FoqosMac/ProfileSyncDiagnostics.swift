@@ -7,6 +7,9 @@ enum ProfileSyncDiagnostics {
       "domainMode": record.domainMode.rawValue,
       "domainCount": String(record.domains.count),
       "recordUpdatedAt": MacDiagnostics.timestamp(record.updatedAt),
+      "endsAt": record.endsAt.map(MacDiagnostics.timestamp) ?? "none",
+      "pauseEndsAt": record.pauseEndsAt.map(MacDiagnostics.timestamp) ?? "none",
+      "breakEndsAt": record.breakEndsAt.map(MacDiagnostics.timestamp) ?? "none",
     ]
   }
 
@@ -33,6 +36,7 @@ enum ProfileSyncDiagnostics {
     }
     let schemaKeys: Set<String> = [
       "profileId", "profileName", "sessionId", "domains", "domainMode", "state", "updatedAt",
+      "endsAt", "pauseEndsAt", "breakEndsAt",
     ]
     fields["reason"] = reason
     fields["field"] = path.map { schemaKeys.contains($0.stringValue) ? $0.stringValue : "item" }
