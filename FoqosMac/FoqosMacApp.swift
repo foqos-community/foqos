@@ -62,7 +62,24 @@ struct FoqosMacApp: App {
         .environmentObject(onboardingController)
         .environmentObject(updaterController)
     } label: {
-      Label("Foqos", systemImage: menuBarSystemImage)
+      TimelineView(.periodic(from: .now, by: 1)) { context in
+        if let target = MacSessionStatus(record: controller.syncedRecord, at: context.date)?
+          .countdownTarget
+        {
+          Label {
+            Text(MacSessionStatus.countdownText(until: target, now: context.date))
+              .monospacedDigit()
+          } icon: {
+            Image(systemName: menuBarSystemImage)
+          }
+          .labelStyle(.titleAndIcon)
+          .accessibilityLabel(
+            "Foqos, time remaining \(MacSessionStatus.countdownText(until: target, now: context.date))"
+          )
+        } else {
+          Label("Foqos", systemImage: menuBarSystemImage)
+        }
+      }
     }
     .menuBarExtraStyle(.window)
   }
