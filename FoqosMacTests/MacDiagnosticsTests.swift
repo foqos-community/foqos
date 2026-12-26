@@ -23,7 +23,7 @@ final class MacDiagnosticsTests: XCTestCase {
       "sync.decode_failed", "The profile could not be decoded.", level: .error,
       fields: ["attemptID": "attempt-1"])
     second.updateState("sync", fields: ["result": "decode_failed"])
-    let files = try unpack(try await second.exportArchive())
+    let files = try unpackDiagnosticsArchive(try await second.exportArchive(), in: directory)
     let events = try readEvents(files)
     XCTAssertEqual(events.map(\.event), ["onboarding.opened", "sync.decode_failed"])
     XCTAssertNotEqual(events[0].launchID, events[1].launchID)
@@ -47,7 +47,7 @@ final class MacDiagnosticsTests: XCTestCase {
     _ = try await old.exportArchive()
     let recent = MacDiagnostics(directory: logDirectory, now: { date })
     recent.record("recent.event", "Recent event.")
-    let files = try unpack(try await recent.exportArchive())
+    let files = try unpackDiagnosticsArchive(try await recent.exportArchive(), in: directory)
     XCTAssertEqual(try readEvents(files).map(\.event), ["recent.event"])
   }
 
@@ -58,7 +58,7 @@ final class MacDiagnosticsTests: XCTestCase {
     let date = Date()
     let log = MacDiagnostics(directory: logDirectory, maxBytes: 1_024, now: { date })
     for index in 0..<30 { log.record("event.\(index)", String(repeating: "message ", count: 10)) }
-    let files = try unpack(try await log.exportArchive())
+    let files = try unpackDiagnosticsArchive(try await log.exportArchive(), in: directory)
     let size = try FileManager.default.contentsOfDirectory(
       at: logDirectory, includingPropertiesForKeys: [.fileSizeKey]
     )
@@ -79,7 +79,7 @@ final class MacDiagnosticsTests: XCTestCase {
     try handle.seekToEnd()
     try handle.write(contentsOf: Data("{partial".utf8))
     try handle.close()
-    let files = try unpack(try await log.exportArchive())
+    let files = try unpackDiagnosticsArchive(try await log.exportArchive(), in: directory)
     XCTAssertEqual(try readEvents(files).map(\.event), ["valid.event"])
     let readme = try String(contentsOf: files.appendingPathComponent("README.txt"), encoding: .utf8)
     XCTAssertTrue(readme.contains("Unreadable event lines omitted: 1"))
@@ -98,26 +98,27 @@ final class MacDiagnosticsTests: XCTestCase {
     }
   }
 
-  private func unpack(_ data: Data) throws -> URL {
-    let archive = directory.appendingPathComponent("\(UUID().uuidString).zip")
-    let destination = directory.appendingPathComponent(UUID().uuidString)
-    try data.write(to: archive)
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-    process.arguments = ["-x", "-k", archive.path, destination.path]
-    try process.run()
-    process.waitUntilExit()
-    XCTAssertEqual(process.terminationStatus, 0)
-    let enumerator = try XCTUnwrap(
-      FileManager.default.enumerator(at: destination, includingPropertiesForKeys: nil))
-    let readme = try XCTUnwrap(
-      (enumerator.allObjects as? [URL])?.first { $0.lastPathComponent == "README.txt" })
-    return readme.deletingLastPathComponent()
-  }
-
   private func readEvents(_ files: URL) throws -> [MacDiagnostics.Entry] {
     try Data(contentsOf: files.appendingPathComponent("events.jsonl")).split(separator: 0x0A).map {
       try JSONDecoder().decode(MacDiagnostics.Entry.self, from: Data($0))
     }
   }
+}
+
+func unpackDiagnosticsArchive(_ data: Data, in directory: URL) throws -> URL {
+  let archive = directory.appendingPathComponent("\(UUID().uuidString).zip")
+  let destination = directory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  try data.write(to: archive)
+  let process = Process()
+  process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+  process.arguments = ["-x", "-k", archive.path, destination.path]
+  try process.run()
+  process.waitUntilExit()
+  XCTAssertEqual(process.terminationStatus, 0)
+  let enumerator = try XCTUnwrap(
+    FileManager.default.enumerator(at: destination, includingPropertiesForKeys: nil))
+  let readme = try XCTUnwrap(
+    (enumerator.allObjects as? [URL])?.first { $0.lastPathComponent == "README.txt" })
+  return readme.deletingLastPathComponent()
 }

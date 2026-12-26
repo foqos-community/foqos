@@ -1,10 +1,13 @@
+import ServiceManagement
 import SwiftUI
 
 struct MenuBarContentView: View {
   @EnvironmentObject private var controller: FoqosMacController
   @EnvironmentObject private var filterManager: FoqosFilterManager
+  @EnvironmentObject private var loginItemController: FoqosLoginItemController
   @EnvironmentObject private var onboardingController: FoqosOnboardingWindowController
   @EnvironmentObject private var updaterController: FoqosUpdaterController
+  @State private var loginError: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -24,8 +27,19 @@ struct MenuBarContentView: View {
     .padding(.top, 16)
     .padding(.bottom, 8)
     .frame(width: 360)
+    .alert(
+      "Open at Login Could Not Be Changed",
+      isPresented: Binding(
+        get: { loginError != nil }, set: { if !$0 { loginError = nil } }
+      )
+    ) {
+      Button("OK") { loginError = nil }
+    } message: {
+      Text(loginError ?? "")
+    }
     .onAppear {
       filterManager.refreshStatus()
+      loginItemController.refresh()
     }
   }
 
@@ -47,6 +61,27 @@ struct MenuBarContentView: View {
           Text("Sign in to iCloud to receive iPhone updates.")
             .font(.caption)
             .foregroundStyle(.orange)
+        }
+
+        if let loginItemWarning {
+          Text(loginItemWarning)
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if loginItemController.status == .requiresApproval {
+          Button("Open Login Items Settings") {
+            SMAppService.openSystemSettingsLoginItems()
+          }
+          .buttonStyle(.link)
+          .font(.caption)
+
+          Button("Cancel Open at Login Request") {
+            setLoginEnabled(false)
+          }
+          .buttonStyle(.link)
+          .font(.caption)
         }
       }
 
@@ -104,6 +139,33 @@ struct MenuBarContentView: View {
 
   private var actions: some View {
     VStack(alignment: .leading, spacing: 0) {
+      HStack {
+        Text("Open at Login")
+          .font(.callout)
+          .accessibilityHidden(true)
+
+        Spacer()
+
+        Toggle(
+          "Open at Login",
+          isOn: Binding(
+            get: { loginItemController.status == .enabled },
+            set: { enabled in
+              setLoginEnabled(enabled)
+              if enabled && loginItemController.status == .requiresApproval {
+                SMAppService.openSystemSettingsLoginItems()
+              }
+            }
+          )
+        )
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .labelsHidden()
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 5)
+      .help("Open Foqos when you log in so it keeps receiving iPhone updates")
+
       MenuActionItem(
         title: "Check for Updates",
         isEnabled: updaterController.isConfigured
@@ -126,6 +188,24 @@ struct MenuBarContentView: View {
       .help("Quit Foqos")
     }
     .padding(.horizontal, -8)
+  }
+
+  private var loginItemWarning: String? {
+    switch loginItemController.status {
+    case .enabled:
+      return nil
+    case .requiresApproval:
+      return "Approve Foqos in Login Items so it opens after a restart."
+    default:
+      return "Foqos won't open after a restart, so it can miss iPhone updates."
+    }
+  }
+
+  private func setLoginEnabled(_ enabled: Bool) {
+    loginError = loginItemController.setEnabled(enabled)
+    if !enabled && loginError != nil && loginItemController.isRequested {
+      loginError = "Foqos may still open at login. Turn it off in Login Items Settings or try again from the Foqos menu."
+    }
   }
 
   private var updaterHelpText: String {
@@ -279,11 +359,14 @@ struct MenuActionItem: View {
 
 #Preview {
   let filterManager = FoqosFilterManager()
-  let onboardingController = FoqosOnboardingWindowController(filterManager: filterManager)
+  let loginItemController = FoqosLoginItemController()
+  let onboardingController = FoqosOnboardingWindowController(
+    filterManager: filterManager, loginItemController: loginItemController)
 
   MenuBarContentView()
     .environmentObject(FoqosMacController(filterManager: filterManager))
     .environmentObject(filterManager)
+    .environmentObject(loginItemController)
     .environmentObject(onboardingController)
     .environmentObject(FoqosUpdaterController())
 }
