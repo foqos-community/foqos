@@ -1,3 +1,5 @@
+> 📣 **A note from Ali Waseem, creator of Foqos** — I’ve sold Foqos and moved on. The new owners now handle development and App Store updates. [Read my announcement](https://www.ambitionsoftware.dev/moving-on-from-foqos.html).
+
 <p align="center">
   <img src="./images/foqos-logo.png" width="250" style="border-radius: 40px;" alt="Foqos app icon">
 </p>
