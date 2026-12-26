@@ -4,6 +4,7 @@ enum TLSClientHelloParseResult {
   case hostname(String)
   case needMoreData(Int)
   case notClientHello
+  case exceedsMaximum
 }
 
 enum TLSClientHelloParser {
@@ -157,7 +158,7 @@ enum TLSClientHelloParser {
 
   private static func requiredBytes(_ count: Int) -> TLSClientHelloParseResult {
     guard count <= maximumByteCount else {
-      return .notClientHello
+      return .exceedsMaximum
     }
 
     return .needMoreData(count)
