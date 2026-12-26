@@ -223,6 +223,10 @@ if [[ "$(plutil -extract com.apple.security.get-task-allow raw "$entitlements_fi
   fail "The exported app allows debugging. Regenerate the Developer ID provisioning profile."
 fi
 
+if [[ "$(plutil -extract com.apple.security.app-sandbox raw "$entitlements_file" 2>/dev/null || true)" == "true" ]]; then
+  fail "The exported app is sandboxed and cannot block Mac apps."
+fi
+
 step "Notarizing and stapling the app"
 ditto -c -k --keepParent "$APP_PATH" "$APP_ZIP"
 xcrun notarytool submit "$APP_ZIP" \
