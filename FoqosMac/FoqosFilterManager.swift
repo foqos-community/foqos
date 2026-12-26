@@ -29,11 +29,13 @@ final class FoqosFilterManager: NSObject, ObservableObject {
     }
   }
 
-  static let extensionIdentifier = "dev.ambitionsoftware.foqos.mac.filter"
+  static let extensionIdentifier = FilterStatusIdentity.extensionIdentifier
 
   @Published private(set) var status: Status = .unknown {
     didSet {
       guard status != oldValue else { return }
+      statusRefreshID = UUID()
+      invalidateAppliedRules()
       let fields = [
         "previousStatus": oldValue.diagnosticName, "status": status.diagnosticName,
         "bundledExtensionActive": String(isBundledExtensionActive),
@@ -47,6 +49,14 @@ final class FoqosFilterManager: NSObject, ObservableObject {
       diagnostics.updateState("filter", fields: fields)
     }
   }
+
+  @Published private(set) var areRulesApplied = false
+  private var statusRefreshID = UUID()
+  private var probeGeneration = RulesProbeGeneration()
+  private var lastReportedConfirmation: Bool?
+  private var statusClient: FilterStatusClient?
+  private var isStatusVisible = false
+  private var retryWork: DispatchWorkItem?
 
   private let diagnostics = MacDiagnostics.shared
   private var configurationObserver: NSObjectProtocol?
@@ -167,7 +177,61 @@ final class FoqosFilterManager: NSObject, ObservableObject {
     )
   }
 
+  func setStatusVisible(_ visible: Bool) {
+    isStatusVisible = visible
+    if visible {
+      probeAppliedRules()
+    } else {
+      invalidateAppliedRules()
+    }
+  }
+
+  private func invalidateAppliedRules() {
+    probeGeneration.invalidate()
+    lastReportedConfirmation = nil
+    areRulesApplied = false
+    retryWork?.cancel()
+    retryWork = nil
+    statusClient?.cancel()
+    statusClient = nil
+  }
+
+  private func probeAppliedRules() {
+    guard status == .enabled, !isSavingRules, statusClient == nil,
+      let expected = latestRules?.digest
+    else { return }
+    let generation = probeGeneration.current
+    guard
+      let client = FilterStatusClient(completion: { [weak self] digest in
+        guard let self, self.probeGeneration.accepts(generation) else { return }
+        self.statusClient = nil
+        self.areRulesApplied = digest == expected
+        if self.lastReportedConfirmation != self.areRulesApplied {
+          self.lastReportedConfirmation = self.areRulesApplied
+          self.diagnostics.record(
+            "filter.rules_confirmation", "Checked filter rule confirmation.",
+            fields: ["applied": String(self.areRulesApplied)])
+        }
+        self.scheduleConfirmationRetry()
+      })
+    else {
+      scheduleConfirmationRetry()
+      return
+    }
+    statusClient = client
+    client.start()
+  }
+
+  private func scheduleConfirmationRetry() {
+    guard isStatusVisible else { return }
+    retryWork?.cancel()
+    let work = DispatchWorkItem { [weak self] in self?.probeAppliedRules() }
+    retryWork = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
+  }
+
   func refreshStatus() {
+    invalidateAppliedRules()
     guard isBundledExtensionActive else {
       diagnostics.record(
         "filter.status_deferred",
@@ -176,13 +240,15 @@ final class FoqosFilterManager: NSObject, ObservableObject {
       return
     }
 
+    let refreshID = UUID()
+    statusRefreshID = refreshID
     let operationID = UUID().uuidString
     diagnostics.record(
       "filter.status_requested", "Loading saved filter preferences from macOS.",
       fields: ["operationID": operationID])
     NEFilterManager.shared().loadFromPreferences { [weak self] error in
       DispatchQueue.main.async {
-        guard let self else {
+        guard let self, self.statusRefreshID == refreshID, self.activationRequest == nil else {
           return
         }
 
@@ -210,6 +276,7 @@ final class FoqosFilterManager: NSObject, ObservableObject {
         }
 
         self.status = manager.isEnabled ? .enabled : .disabled
+        self.probeAppliedRules()
       }
     }
   }
@@ -229,6 +296,7 @@ final class FoqosFilterManager: NSObject, ObservableObject {
 
     diagnostics.record(
       "filter.rules_received", "Received a new desired rule set from the Mac app.", fields: fields)
+    invalidateAppliedRules()
     latestRules = rules
     latestRulesAttemptID = attemptID
     saveLatestRulesIfNeeded()
@@ -346,6 +414,7 @@ final class FoqosFilterManager: NSObject, ObservableObject {
               "macOS saved the enabled filter configuration. Setup can be completed.",
               fields: ["operationID": operationID])
             self.status = .enabled
+            self.probeAppliedRules()
           }
         }
       }
@@ -424,6 +493,8 @@ final class FoqosFilterManager: NSObject, ObservableObject {
 
     if latestRules != savedRules {
       saveLatestRulesIfNeeded()
+    } else if error == nil {
+      probeAppliedRules()
     }
   }
 

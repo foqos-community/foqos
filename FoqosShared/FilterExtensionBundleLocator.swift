@@ -5,6 +5,11 @@ struct FilterExtensionBundleLocator {
     in applicationBundleURL: URL,
     extensionIdentifier: String
   ) -> String? {
+    bundle(in: applicationBundleURL, extensionIdentifier: extensionIdentifier)?
+      .object(forInfoDictionaryKey: "CFBundleVersion") as? String
+  }
+
+  static func bundle(in applicationBundleURL: URL, extensionIdentifier: String) -> Bundle? {
     let systemExtensionsURL =
       applicationBundleURL
       .appendingPathComponent("Contents/Library/SystemExtensions", isDirectory: true)
@@ -12,7 +17,6 @@ struct FilterExtensionBundleLocator {
       systemExtensionsURL
       .appendingPathComponent("\(extensionIdentifier).systemextension", isDirectory: true)
 
-    return Bundle(url: extensionBundleURL)?
-      .object(forInfoDictionaryKey: "CFBundleVersion") as? String
+    return Bundle(url: extensionBundleURL)
   }
 }

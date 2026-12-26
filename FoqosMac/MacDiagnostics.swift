@@ -266,6 +266,7 @@ final class MacDiagnostics: @unchecked Sendable {
       sync.decode_failed means a record arrived but could not be read.
       sync.rules_selected explains why blocking is active or inactive.
       filter.rules_saved confirms macOS saved configuration, NOT that the extension enforced it.
+      filter.rules_confirmation reports whether the running filter confirmed the desired rules.
       A requested operation with no matching result may still be waiting for macOS or user approval.
       State is the last observation in this launch, not a fresh probe of iCloud or the extension.
 

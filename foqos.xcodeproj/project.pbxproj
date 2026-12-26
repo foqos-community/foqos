@@ -43,6 +43,10 @@
 		F0F100052FD0000100000001 /* ActiveProfileSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A300022F80000300000001 /* ActiveProfileSyncRecord.swift */; };
 		F0F200012FD0000200000001 /* ActiveProfileSyncRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A300022F80000300000001 /* ActiveProfileSyncRecord.swift */; };
 		F0F200022FD0000200000001 /* FilterRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A300012F80000300000001 /* FilterRules.swift */; };
+		F0F800022FD0000800000001 /* FilterStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F800012FD0000800000001 /* FilterStatus.swift */; };
+		F0F800032FD0000800000001 /* FilterStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F800012FD0000800000001 /* FilterStatus.swift */; };
+		F0F800042FD0000800000001 /* FilterStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F800012FD0000800000001 /* FilterStatus.swift */; };
+		F0F800062FD0000800000001 /* FilterStatusClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F800052FD0000800000001 /* FilterStatusClient.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -156,6 +160,8 @@
 		F0E100032FC0000100000001 /* FilterExtensionBundleLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterExtensionBundleLocator.swift; sourceTree = "<group>"; };
 		F0F100022FD0000100000001 /* FoqosMac/MacDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/MacDiagnostics.swift; sourceTree = SOURCE_ROOT; };
 		F0F100042FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/ProfileSyncDiagnostics.swift; sourceTree = SOURCE_ROOT; };
+		F0F800012FD0000800000001 /* FilterStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterStatus.swift; sourceTree = "<group>"; };
+		F0F800052FD0000800000001 /* FilterStatusClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoqosMac/FilterStatusClient.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -515,6 +521,7 @@
 				F0C100022FA0000100000001 /* TLSClientHelloParser.swift */,
 				F0C663022FA0000100000001 /* WebFlowDecision.swift */,
 				F0F100022FD0000100000001 /* FoqosMac/MacDiagnostics.swift */,
+				F0F800052FD0000800000001 /* FilterStatusClient.swift */,
 				F0F100042FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift */,
 			);
 			name = "Recovered References";
@@ -541,6 +548,7 @@
 				F0E100032FC0000100000001 /* FilterExtensionBundleLocator.swift */,
 				F0D100032FB0000100000001 /* FilterExtensionVersionPolicy.swift */,
 				F0A300012F80000300000001 /* FilterRules.swift */,
+				F0F800012FD0000800000001 /* FilterStatus.swift */,
 				F0A300022F80000300000001 /* ActiveProfileSyncRecord.swift */,
 				F0A400012F80000400000001 /* Assets.xcassets */,
 				F0A400032F80000400000001 /* foqos-icon.icon */,
@@ -997,6 +1005,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0F800022FD0000800000001 /* FilterStatus.swift in Sources */,
 				F0E100012FC0000100000001 /* FilterExtensionBundleLocator.swift in Sources */,
 				F0D100012FB0000100000001 /* FilterExtensionVersionPolicy.swift in Sources */,
 				F0A300052F80000300000001 /* FilterRules.swift in Sources */,
@@ -1008,6 +1017,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0F800032FD0000800000001 /* FilterStatus.swift in Sources */,
 				F0A300062F80000300000001 /* FilterRules.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1016,6 +1026,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F0F800062FD0000800000001 /* FilterStatusClient.swift in Sources */,
+				F0F800042FD0000800000001 /* FilterStatus.swift in Sources */,
 				F0F100012FD0000100000001 /* FoqosMac/MacDiagnostics.swift in Sources */,
 				F0F100032FD0000100000001 /* FoqosMac/ProfileSyncDiagnostics.swift in Sources */,
 				F0F100052FD0000100000001 /* ActiveProfileSyncRecord.swift in Sources */,
@@ -1685,7 +1697,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = FoqosFilter/FoqosFilter.Debug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = YR54789JNV;
 				ENABLE_APP_SANDBOX = YES;
